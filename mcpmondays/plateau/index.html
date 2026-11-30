@@ -437,6 +437,14 @@
     var params = new URLSearchParams(location.search);
     var reduced = matchMedia("(prefers-reduced-motion: reduce)").matches || params.get("still") === "1";
     var mobile = matchMedia("(max-width: 800px)").matches;
+    // The Chiyoda LOD2 textured tiles carry large uncompressed texture atlases
+    // (often 15-25 MB of GPU memory per tile). Without a budget, Cesium grew to
+    // about 1 GB of textures within half a minute and the browser dropped the
+    // WebGL context ("Fragment shader failed to compile", rendering stopped).
+    var lowMemory = mobile || (navigator.deviceMemory && navigator.deviceMemory <= 4);
+    var TILE_BUDGET = lowMemory
+      ? { sse: 32, cache: 160, overflow: 32 }
+      : { sse: 16, cache: 320, overflow: 64 };
     var TARGET = { lon: 139.76535, lat: 35.68105, height: 24 };
     var orbit = { angle: 200 * Math.PI / 180, pitch: -30 * Math.PI / 180, range: 760 };
     var orbitOn = !reduced;
@@ -692,7 +700,7 @@
     }
 
     function fadePoster() {
-      if (faded) return;
+      if (faded || stopped) return;
       faded = true;
       var poster = $("poster");
       if (poster && !poster.classList.contains("is-hidden")) poster.classList.add("gone");
@@ -731,6 +739,26 @@
       fadePoster();
     }
 
+    var stopped = false;
+    function stopLive(why) {
+      if (stopped) return;
+      stopped = true;
+      orbitOn = false;
+      orbitArmed = false;
+      try { if (viewer && !viewer.isDestroyed()) viewer.useDefaultRenderLoop = false; } catch (e) {}
+      var poster = $("poster");
+      if (poster && !poster.classList.contains("is-hidden")) poster.classList.remove("gone");
+      var live = $("live");
+      if (live) live.textContent = "Saved frame";
+      $("status").innerHTML = "<strong>The agent finds the data. The page draws it.</strong> " +
+        (why === "gpu"
+          ? "The browser dropped the 3D view, usually from running low on graphics memory, so the page paused the live tiles. "
+          : "The live 3D view stopped, so the page paused it. ") +
+        "The frame on screen is a saved view of the same tileset. <a class=\"inline\" href=\"\" id=\"retry\">Reload the live tiles</a>.";
+      var retry = $("retry");
+      if (retry) retry.addEventListener("click", function (e) { e.preventDefault(); location.reload(); });
+    }
+
     function bootCesium() {
       viewer = new Cesium.Viewer("cesium", {
         animation: false,
@@ -749,7 +777,8 @@
         terrainProvider: new Cesium.EllipsoidTerrainProvider(),
         creditContainer: "cesium-credit",
         contextOptions: { webgl: { preserveDrawingBuffer: true, alpha: false } },
-        requestRenderMode: false
+        requestRenderMode: false,
+        showRenderLoopErrors: false
       });
       viewer.scene.backgroundColor = Cesium.Color.fromCssColorString("#07080c");
       viewer.scene.globe.show = false;
@@ -766,6 +795,13 @@
 
       viewer.scene.renderError.addEventListener(function (scene, error) {
         window.__plateau.errors.push(String(error));
+        var gl = scene && scene.context && scene.context._gl;
+        stopLive(gl && gl.isContextLost && gl.isContextLost() ? "gpu" : "render");
+      });
+      viewer.scene.canvas.addEventListener("webglcontextlost", function (e) {
+        e.preventDefault();
+        window.__plateau.errors.push("webglcontextlost");
+        stopLive("gpu");
       });
 
       var canvas = viewer.scene.canvas;
@@ -792,10 +828,11 @@
 
       var url = tilesetFromCapture();
       Cesium.Cesium3DTileset.fromUrl(url, {
-        maximumScreenSpaceError: mobile ? 16 : 8,
+        maximumScreenSpaceError: TILE_BUDGET.sse,
+        cacheBytes: TILE_BUDGET.cache * 1024 * 1024,
+        maximumCacheOverflowBytes: TILE_BUDGET.overflow * 1024 * 1024,
         dynamicScreenSpaceError: false,
-        cullRequestsWhileMoving: false,
-        preferLeaves: true
+        cullRequestsWhileMoving: false
       }).then(function (ts) {
         tileset = ts;
         viewer.scene.primitives.add(tileset);
@@ -825,12 +862,12 @@
         if (floodOn) setFlood(true);
       }).catch(function (err) {
         window.__plateau.errors.push(String(err));
-        $("status").innerHTML = "<strong>The agent finds the data. The page draws it.</strong> The live tiles did not start. The frame on screen is the saved opening view of the same tileset.";
+        $("status").innerHTML = "<strong>The agent finds the data. The page draws it.</strong> The live tiles did not start, likely because PLATEAU’s public tile server did not answer. The frame on screen is a saved view of the same tileset. <a class=\"inline\" href=\"\" onclick=\"location.reload();return false\">Try again</a>.";
       });
 
       setTimeout(function () {
         if (!faded && liveReady) maybeFade();
-        if (!faded && !liveReady && performance.now() - started > 14000) {
+        if (!stopped && !faded && !liveReady && performance.now() - started > 14000) {
           $("status").innerHTML = "<strong>The agent finds the data. The page draws it.</strong> The tiles are still loading. This frame stays until they do.";
         }
       }, holdMs + 50);
