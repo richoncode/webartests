@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%2305080d' stroke='%2336e3c3'/%3E%3C/svg%3E">
+  <title>Where $500 flies you from SFO — Kiwi.com MCP · #MCPMonday</title>
+  <meta name="description" content="A globe of real one-way fares out of San Francisco, with real layovers, from the Kiwi.com MCP server. Drag the budget and watch the reachable world change.">
+  <meta property="og:title" content="Where $500 flies you from SFO">
+  <meta property="og:description" content="Real fares and layovers returned by the Kiwi.com MCP server, drawn as arcs on a globe. Fares as captured, not live.">
+  <meta property="og:image" content="https://richoncode.github.io/webartests/mcpmondays/kiwi/post-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="1200">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://richoncode.github.io/webartests/mcpmondays/kiwi/post-image.png">
+  <link rel="stylesheet" href="../../shared/css/main.css">
+  <script>
+    if (/[?&]poster=1/.test(location.search)) document.documentElement.classList.add("poster");
+  </script>
+  <style>
+    html, body { background: #05080d; overflow-x: hidden; max-width: 100%; }
+    body { padding: 0; }
+    button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid #36e3c3; outline-offset: 2px; }
+
+    .hero { position: relative; height: 100vh; height: 100dvh; min-height: 560px; background: #05080d; overflow: hidden; }
+    canvas#globe { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: pan-y; border: 0; border-radius: 0; background: transparent; }
+    canvas#globe.dragging { cursor: grabbing; }
+    .hud { position: absolute; inset: 0; z-index: 2; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between;
+      padding: max(14px, env(safe-area-inset-top)) 18px max(14px, env(safe-area-inset-bottom)); gap: 10px; }
+    .hud > * { pointer-events: auto; }
+    .top { display: flex; align-items: flex-start; gap: 14px; }
+    a.back { color: #6b7686; text-decoration: none; font-size: 14px; padding-top: 6px; flex: none; }
+    a.back:hover { color: #cfd8e3; }
+    .brand { min-width: 0; }
+    .brand .section-label { margin: 0 0 2px; color: #36e3c3; }
+    .brand h1 { font-size: clamp(26px, 4.2vw, 46px); font-weight: 780; letter-spacing: -0.035em; line-height: 1; margin: 0; }
+    .brand h1 b { color: #36e3c3; font-weight: 780; font-variant-numeric: tabular-nums; }
+    .stamp { margin: 6px 0 0; font-size: 12.5px; color: #9aa7b8; line-height: 1.4; }
+    .stamp b { color: #fff; font-weight: 600; }
+    .actions { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; max-width: 460px; }
+    .actions button, .regions button { min-height: 38px; border-radius: 999px; padding: 6px 14px; background: rgba(8,12,18,0.78); border-color: #233041; color: #cfd8e3; backdrop-filter: blur(8px); font-size: 13px; }
+    .actions button:hover, .regions button:hover { border-color: #36e3c3; color: #fff; }
+    .actions button[aria-pressed="true"] { border-color: #36e3c3; color: #fff; background: rgba(14,38,38,.85); }
+    .actions button.live { border-color: #5b9bd5; color: #bcd9f3; }
+    .regions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .regions button { min-height: 32px; padding: 4px 12px; font-size: 12px; }
+
+    .bottom { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+    .budget { width: min(440px, 100%); background: rgba(7,11,17,0.82); border: 1px solid #1c2735; border-radius: 16px; padding: 12px 16px 12px; backdrop-filter: blur(10px); }
+    .budget .read { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .budget .big { font-size: 26px; font-weight: 760; letter-spacing: -0.02em; color: #fff; font-variant-numeric: tabular-nums; }
+    .budget .big small { font-size: 13px; font-weight: 500; color: #8794a5; letter-spacing: 0; }
+    .budget .sub { font-size: 12.5px; color: #9aa7b8; }
+    .budget .sub b { color: #fff; font-weight: 600; }
+    .budget label { display: block; font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #8794a5; margin: 8px 0 2px; }
+    input[type=range] { width: 100%; height: 34px; margin: 0; background: transparent; accent-color: #36e3c3; touch-action: pan-y; cursor: pointer; }
+    .ramp { height: 6px; border-radius: 3px; margin: -2px 0 4px; background: linear-gradient(90deg, hsl(190 90% 62%), hsl(130 85% 58%), hsl(60 90% 58%), hsl(20 90% 58%)); opacity: .9; }
+    .ramp-labels { display: flex; justify-content: space-between; font-size: 10.5px; color: #6b7686; font-variant-numeric: tabular-nums; }
+    .note-mini { max-width: 380px; text-align: right; font-size: 12px; line-height: 1.45; color: #9aa7b8; background: rgba(7,11,17,.7); border: 1px solid #1c2735; border-radius: 12px; padding: 8px 12px; backdrop-filter: blur(8px); }
+    .note-mini strong { color: #fff; }
+    .down { color: #8794a5; font-size: 12px; text-decoration: none; display: inline-block; margin-top: 4px; }
+    .down:hover { color: #fff; }
+
+    .pop {
+      position: fixed; z-index: 30; right: 16px; top: 104px; width: min(350px, calc(100vw - 24px));
+      max-height: calc(100dvh - 128px); overflow: auto; overscroll-behavior: contain;
+      background: rgba(9,15,24,0.97); border: 1px solid #2a3a4e; border-radius: 14px;
+      box-shadow: 0 18px 60px rgba(0,0,0,.55); padding: 14px 14px 12px; color: #cfd8e3;
+    }
+    .pop[hidden] { display: none; }
+    .pop.pinned { border-color: #6b819c; }
+    .pop h3 { font-size: 17px; margin: 0 30px 2px 0; color: #fff; line-height: 1.25; overflow-wrap: anywhere; }
+    .pop .price { font-size: 30px; font-weight: 780; letter-spacing: -0.03em; color: var(--c, #36e3c3); line-height: 1.1; margin: 2px 0 2px; font-variant-numeric: tabular-nums; }
+    .pop .price small { font-size: 12px; color: #8794a5; font-weight: 500; letter-spacing: 0; margin-left: 6px; }
+    .pop .meta { font-size: 12.5px; color: #9aa7b8; margin: 0 0 8px; }
+    .pop .lab { display: block; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--c, #36e3c3); margin: 10px 0 3px; }
+    .pop p { margin: 0 0 6px; max-width: none; font-size: 12.5px; line-height: 1.45; color: #b8c3d1; overflow-wrap: anywhere; }
+    .pop code { font-size: 11.5px; color: #e6edf5; background: #121c29; border: 1px solid #22303f; border-radius: 4px; padding: 0 4px; }
+    .pop a { color: #7fd3ff; text-decoration: none; border-bottom: 1px solid #23435a; }
+    .pop a:hover { color: #fff; }
+    .pop .x { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; min-height: 28px; padding: 0; border-radius: 50%; font-size: 15px; line-height: 1; }
+    .pop .hint { font-size: 11px; color: #6b7686; margin-top: 6px; }
+    .pop .book { display: flex; margin: 8px 0 4px; min-height: 40px; border-radius: 10px; border: 1px solid #36e3c3; color: #06100f; background: #36e3c3; font-weight: 700; font-size: 14px; text-decoration: none; align-items: center; justify-content: center; }
+    .pop .book:hover { background: #7ff0da; color: #06100f; }
+    ol.legs { margin: 0; padding: 0; list-style: none; font-size: 12.5px; color: #b8c3d1; }
+    ol.legs li { padding: 6px 0; border-top: 1px solid #172230; }
+    ol.legs li:first-child { border-top: 0; }
+    ol.legs b { color: #fff; font-weight: 600; }
+    ol.legs .lay { color: #f0a040; font-size: 11.5px; padding: 3px 0 3px 0; border-top: 1px dashed #2a3a4e; }
+    .pop pre { margin: 0 0 6px; padding: 8px 10px; background: #08101a; border: 1px solid #1c2735; border-radius: 8px; font-size: 11px; line-height: 1.45; color: #e6edf5; overflow-x: auto; white-space: pre; }
+
+    .sheet { max-width: 820px; margin: 0 auto; padding: 64px 24px 90px; }
+    .sheet .section { margin-bottom: 46px; }
+    .sheet .section-label { color: #36e3c3; }
+    .lede { color: #aab5c3; font-size: 15px; line-height: 1.65; max-width: 680px; }
+    a.inline { color: #7fd3ff; text-decoration: none; border-bottom: 1px solid #23435a; overflow-wrap: anywhere; }
+    a.inline:hover { color: #fff; }
+    .snippet { background: #08101a; border: 1px solid #1c2735; border-radius: 12px; overflow: hidden; margin: 14px 0; max-width: 680px; }
+    .snippet-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px 8px 16px; border-bottom: 1px solid #1c2735; }
+    .snippet-name { font-family: var(--font-mono); font-size: 12px; color: #8794a5; }
+    .snippet pre { margin: 0; padding: 16px; overflow-x: auto; color: #e6edf5; font-size: 13px; line-height: 1.55; white-space: pre; max-height: 420px; }
+    button.copy-btn { font-weight: 700; text-transform: uppercase; font-size: 10px; letter-spacing: .08em; padding: 8px 12px; min-height: 32px; }
+    button.copy-btn.done { color: #36e3c3; border-color: #36e3c3; }
+    .note { font-size: 13px; color: #8794a5; max-width: 680px; }
+    p code, .note code, td code, li code { font-size: 12px; color: #e6edf5; background: #0d1622; border: 1px solid #1c2735; border-radius: 4px; padding: 1px 5px; overflow-wrap: anywhere; }
+    .prompts { display: grid; gap: 10px; max-width: 680px; }
+    .prompt { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; background: #08101a; border: 1px solid #1c2735; border-radius: 12px; padding: 14px 14px 14px 16px; }
+    .prompt p { margin: 0; color: #e6edf5; font-size: 14px; line-height: 1.5; }
+    .tool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+    .tool { background: #08101a; border: 1px solid #1c2735; border-radius: 14px; padding: 16px; }
+    .tool.used { border-color: #23574d; }
+    .tool h3 { font-size: 14px; margin: 0 0 6px; }
+    .tool p { margin: 0; font-size: 13px; color: #8794a5; line-height: 1.5; }
+    .table-wrap { overflow-x: auto; max-width: 100%; }
+    table.calls { width: 100%; border-collapse: collapse; font-size: 13px; max-width: 780px; }
+    table.calls th, table.calls td { text-align: left; vertical-align: top; padding: 8px 10px 8px 0; border-bottom: 1px solid #141e2a; color: #aab5c3; }
+    table.calls th { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: #6b7686; font-weight: 700; }
+    table.calls td.n, table.calls th.n { text-align: right; font-variant-numeric: tabular-nums; }
+    .sources { list-style: none; max-width: 720px; padding: 0; }
+    .sources li { padding: 10px 0; border-bottom: 1px solid #141e2a; font-size: 13.5px; color: #8794a5; line-height: 1.5; }
+    .sources li:first-child { border-top: 1px solid #141e2a; }
+    .placeholder { border: 1px dashed #2a3a4e; border-radius: 16px; background: #060c14; padding: 26px 22px; max-width: 680px; }
+    .placeholder p { margin-bottom: 6px; }
+    .placeholder .soon { color: #6b7686; font-size: 13px; margin: 0; }
+    .post-row { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
+    .post-row img { width: 260px; max-width: 100%; height: auto; aspect-ratio: 1; border-radius: 14px; border: 1px solid #1c2735; background: #03060b; }
+    .post-row .acts { display: flex; flex-direction: column; gap: 10px; max-width: 360px; }
+    .callout { border: 1px solid #5a4420; background: #1a1409; color: #e9cf9d; border-radius: 12px; padding: 12px 14px; font-size: 13.5px; line-height: 1.55; max-width: 680px; }
+    #fallback { display: none; position: absolute; inset: 0; z-index: 1; align-items: center; justify-content: center; text-align: center; padding: 120px 28px 160px; color: #aab5c3; font-size: 15px; }
+    .nocanvas #fallback { display: flex; }
+    #fallback p { max-width: 420px; }
+    #list-wrap { max-width: 720px; }
+    #list-wrap ol { list-style: none; padding: 0; margin: 0; columns: 2 280px; column-gap: 28px; font-size: 13px; }
+    #list-wrap li { break-inside: avoid; padding: 4px 0; border-bottom: 1px solid #141e2a; color: #8794a5; display: flex; justify-content: space-between; gap: 10px; }
+    #list-wrap li b { color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
+    #list-wrap a { color: #cfd8e3; text-decoration: none; }
+    #list-wrap a:hover { color: #fff; text-decoration: underline; }
+
+    html.poster .hero { width: 1200px; height: 1200px; min-height: 0; }
+    html.poster .hintline, html.poster .sheet, html.poster a.back, html.poster .actions, html.poster .regions, html.poster .down { display: none; }
+    html.poster body { overflow: hidden; }
+
+    @media (max-width: 760px) {
+      .hero { min-height: 520px; }
+      .hud { padding: max(10px, env(safe-area-inset-top)) 12px max(10px, env(safe-area-inset-bottom)); }
+      .top { flex-wrap: wrap; gap: 6px 10px; }
+      .brand h1 { font-size: 27px; }
+      .stamp { font-size: 11.5px; }
+      .actions { margin-left: 0; justify-content: flex-start; flex-basis: 100%; max-width: none; gap: 6px; }
+      .actions button { min-height: 34px; padding: 4px 11px; font-size: 12px; }
+      .regions { margin-top: 6px; gap: 6px; }
+      .bottom { flex-direction: column; align-items: stretch; gap: 8px; }
+      .budget { width: 100%; padding: 8px 12px 6px; }
+      .budget .big { font-size: 22px; }
+      .note-mini { display: none; }
+      .pop { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-height: 44dvh; }
+      .sheet { padding: 48px 16px 70px; }
+    }
+    @media (max-height: 620px) and (min-width: 761px) { .regions { display: none; } }
+    @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+  </style>
+</head>
+<body>
+  <section class="hero" id="hero">
+    <canvas id="globe" role="img" aria-label="Dark globe with arcs from San Francisco to cities reachable under the chosen one-way fare. Drag to turn it; tap a dot for the fare."></canvas>
+    <div id="fallback"><p><strong>The globe could not start in this browser.</strong><br>The fares are still below: use the list view, or open this page in a current Chrome, Safari, or Firefox.</p></div>
+    <div class="hud">
+      <div>
+        <div class="top">
+          <a class="back" href="../">← Back</a>
+          <div class="brand">
+            <p class="section-label">#MCPMonday · Kiwi.com</p>
+            <h1>Where $<b id="bud">500</b> flies you from SFO</h1>
+            <p class="stamp" id="stamp"></p>
+          </div>
+          <div class="actions">
+            <button type="button" id="weird">Weirdest layover</button>
+            <button type="button" id="callbtn" aria-pressed="false">Agent’s call</button>
+            <button type="button" id="livebtn" class="live">Refresh live</button>
+          </div>
+        </div>
+        <div class="regions" id="regions" role="toolbar" aria-label="Turn the globe"></div>
+        <p class="stamp hintline" style="margin-top:8px">Drag to turn · tap a dot for the fare</p>
+      </div>
+      <div class="bottom">
+        <div class="budget">
+          <div class="read">
+            <span class="big"><span id="count">0</span> <small>cities</small></span>
+            <span class="sub" id="cheap"></span>
+          </div>
+          <label for="slider">One-way budget</label>
+          <input type="range" id="slider" min="100" max="1000" step="10" value="500" aria-describedby="count">
+          <div class="ramp" aria-hidden="true"></div>
+          <div class="ramp-labels" aria-hidden="true"><span>$100</span><span>$400</span><span>$700</span><span>$1,000</span></div>
+        </div>
+        <div class="note-mini"><strong>Snapshot.</strong> Fares are what the Kiwi.com MCP server returned for one-way economy, 1 adult, departing Jan 12–18. Prices change. <a class="down" href="#what">How this works ↓</a></div>
+      </div>
+    </div>
+  </section>
+  <aside class="pop" id="pop" hidden role="dialog" aria-live="polite" aria-label="Fare details"></aside>
+
+  <main class="sheet">
+    <section class="section" id="what">
+      <p class="section-label">What you watched</p>
+      <h2>Ask for “anywhere”, get real fares</h2>
+      <p class="lede">The Kiwi.com MCP server lets an agent search real flights: prices, layovers, airlines, durations and a booking link. Its <code>search-flight</code> tool takes a destination that can be a city, an airport, a country or a whole region, and with <code>one_for_city</code> it returns the best fare for each city. I ran it for one-way economy from San Francisco, departing within three days of 15 January, once per region and country. Every arc is one itinerary the server returned, drawn through its real layover airports. Tap a dot for the fare and the booking link.</p>
+      <p class="callout" style="margin-top:14px" id="honest"></p>
+    </section>
+
+    <section class="section" id="connect">
+      <p class="section-label">Connect</p>
+      <h2>One URL, no key</h2>
+      <p class="lede">Streamable HTTP at the bare host. There is no <code>/mcp</code> path and no sign-in. Claude Code:</p>
+      <div class="snippet">
+        <div class="snippet-bar"><span class="snippet-name">shell</span><button class="copy-btn" type="button" data-copy-target="#cmd">Copy</button></div>
+        <pre id="cmd">claude mcp add --transport http kiwi https://mcp.kiwi.com</pre>
+      </div>
+      <p>In Cursor, add this to <code>mcp.json</code>:</p>
+      <div class="snippet">
+        <div class="snippet-bar"><span class="snippet-name">mcp.json</span><button class="copy-btn" type="button" data-copy-target="#mcp-json">Copy</button></div>
+        <pre id="mcp-json">{
+  "mcpServers": {
+    "kiwi": {
+      "url": "https://mcp.kiwi.com"
+    }
+  }
+}</pre>
+      </div>
+      <p class="note">Install guide from Kiwi.com: <a class="inline" href="https://github.com/alpic-ai/kiwi-mcp-server-public">github.com/alpic-ai/kiwi-mcp-server-public</a>.</p>
+    </section>
+
+    <section class="section" id="try">
+      <p class="section-label">Try it</p>
+      <h2>Three prompts</h2>
+      <div class="prompts" id="prompts"></div>
+    </section>
+
+    <section class="section" id="tools">
+      <p class="section-label">Catalog</p>
+      <h2>Two tools</h2>
+      <div class="tool-grid">
+        <div class="tool used"><h3><code>search-flight</code></h3><p>Search one-way or return flights. Needs where from, where to, and a date. Optional: flexible days either side, return date, passengers, cabin, currency, a price cap, stop limits, and sort order. Returns price, duration, layover airports, airlines, flight numbers, baggage and a booking link.</p></div>
+        <div class="tool"><h3><code>feedback-to-devs</code></h3><p>Sends feedback or a bug report about the search tools to Kiwi.com’s developers.</p></div>
+      </div>
+    </section>
+
+    <section class="section" id="call">
+      <p class="section-label">The agent’s call</p>
+      <h2>The real call and reply</h2>
+      <p id="call-intro" class="lede"></p>
+      <div class="snippet">
+        <div class="snippet-bar"><span class="snippet-name">tools/call · search-flight</span><button class="copy-btn" type="button" data-copy-target="#call-args">Copy</button></div>
+        <pre id="call-args"></pre>
+      </div>
+      <div class="snippet">
+        <div class="snippet-bar"><span class="snippet-name">reply (trimmed)</span><button class="copy-btn" type="button" data-copy-target="#call-reply">Copy</button></div>
+        <pre id="call-reply"></pre>
+      </div>
+      <p class="note" id="call-note"></p>
+    </section>
+
+    <section class="section" id="searches">
+      <p class="section-label">Searches run</p>
+      <h2>One call per place</h2>
+      <p class="note">Each search returns at most 15 cities, so the globe is the merge of these calls, keeping the cheapest fare per city. Some asks return nothing (“Middle East” returned 0); that is shown as returned.</p>
+      <div class="table-wrap"><table class="calls" id="queries"><thead><tr><th>flyTo</th><th class="n">cities</th><th class="n">ms</th></tr></thead><tbody></tbody></table></div>
+    </section>
+
+    <section class="section" id="list-view">
+      <p class="section-label">List view</p>
+      <h2>Every fare under the budget</h2>
+      <p class="note" id="list-note"></p>
+      <div id="list-wrap"><ol id="list"></ol></div>
+    </section>
+
+    <section class="section" id="sources">
+      <p class="section-label">Sources</p>
+      <h2>Where the pieces come from</h2>
+      <ul class="sources">
+        <li><strong>Fares, layovers, airlines, booking links:</strong> returned by the Kiwi.com MCP server at <code>https://mcp.kiwi.com</code>, saved into <code>captured.json</code> on this page.</li>
+        <li><strong>Airport positions:</strong> <a class="inline" href="https://ourairports.com/data/">OurAirports</a>, public domain. The response itself carries no coordinates, so each airport code is looked up here.</li>
+        <li><strong>Land dots:</strong> Natural Earth 110m land, public domain.</li>
+        <li><strong>Arc shape:</strong> a great-circle curve between each pair of airports, lifted off the surface for readability. It is not the flown path.</li>
+      </ul>
+    </section>
+
+    <section class="section" id="richards-results">
+      <p class="section-label">From this series</p>
+      <h2>Richard's results</h2>
+      <div class="placeholder">
+        <p><strong>Coming soon.</strong></p>
+        <p class="soon">Richard will add what he tries himself. Nothing here yet.</p>
+      </div>
+    </section>
+
+    <section class="section" id="post-image">
+      <p class="section-label">Share</p>
+      <h2>Post image</h2>
+      <div class="post-row">
+        <img src="post-image.png" alt="Dark globe with colored arcs from San Francisco, titled Where $500 flies you from SFO" width="260" height="260">
+        <div class="acts">
+          <p class="note">A 1200 × 1200 square for the LinkedIn post, from the same snapshot as the globe.</p>
+          <a class="btn primary" href="post-image.png" download="kiwi-mcp-1200.png">Download 1200 × 1200 PNG</a>
+          <a class="btn" href="?poster=1">Open the square view</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+  (function () {
+    "use strict";
+    var D2R = Math.PI / 180, TAU = Math.PI * 2;
+    var MCP_URL = "https://mcp.kiwi.com";
+    var $ = function (id) { return document.getElementById(id); };
+    var POSTER = document.documentElement.classList.contains("poster");
+    var REDUCED = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var FEATURED = ["paris_fr", "tokyo_jp", "seoul_kr", "agadir_ma", "nadi_fj", "lisbon_pt", "sydney_au", "london_gb", "honolulu_hi_us"];
+    var REGIONS = [
+      { n: "Americas", lon: -100, lat: 28 }, { n: "Europe", lon: 5, lat: 38 }, { n: "Africa", lon: 15, lat: 5 },
+      { n: "Asia", lon: 105, lat: 28 }, { n: "Oceania", lon: 160, lat: -18 }
+    ];
+
+    function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (ch) { return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]; }); }
+    function money(n) { return "$" + Math.round(n).toLocaleString("en-US"); }
+    function hhmm(sec) { var h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60); return h + "h " + (m < 10 ? "0" : "") + m + "m"; }
+    var MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    function parts(iso) { var m = /(\d+)-(\d+)-(\d+)T(\d+):(\d+)/.exec(iso); return { y: +m[1], mo: +m[2], d: +m[3], h: +m[4], mi: +m[5] }; }
+    function clock(iso) { var p = parts(iso); return (p.h < 10 ? "0" : "") + p.h + ":" + (p.mi < 10 ? "0" : "") + p.mi; }
+    function dayOf(iso) { var p = parts(iso); return MON[p.mo - 1] + " " + p.d; }
+    function utcMs(iso) { var p = parts(iso); return Date.UTC(p.y, p.mo - 1, p.d, p.h, p.mi); }
+    function ptStamp(iso, withDate) {
+      var d = new Date(iso);
+      return new Intl.DateTimeFormat("en-US", withDate ? { timeZone: "America/Los_Angeles", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" } : { timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit" }).format(d);
+    }
+    function priceHue(p) { return 190 - 170 * Math.min(Math.max((p - 100) / 700, 0), 1); }
+    function priceColor(p, a) { return "hsla(" + priceHue(p).toFixed(0) + ",90%,62%," + a + ")"; }
+
+    /* ---------- state ---------- */
+    var DATA = null, AIR = {}, LAND = [], AIR_ALL = null;
+    var cities = [];            // current dataset (snapshot or live)
+    var byKey = {};
+    var budget = 500;
+    var sel = null, hov = null, pinned = false;
+    var cam = { lon: -122, lat: 26, zoom: 1, tlon: null, tlat: null };
+    var auto = !REDUCED && !POSTER, lastInteract = 0;
+    var mode = "snapshot", liveInfo = null, liveAbort = false, liveRunning = false;
+    var introStart = 0, introActive = true, N500 = 1;
+    var SFO = null;
+
+    /* ---------- projection ---------- */
+    function vec(lat, lon) { var la = lat * D2R, lo = lon * D2R; return [Math.cos(la) * Math.sin(lo), Math.sin(la), Math.cos(la) * Math.cos(lo)]; }
+    var shift = 0;
+    var cs = { cl: 1, sl: 0, ca: 1, sa: 0, R: 100, cx: 0, cy: 0 };
+    function setCam(W, H) {
+      var lo = cam.lon * D2R, la = cam.lat * D2R;
+      cs.cl = Math.cos(lo); cs.sl = Math.sin(lo); cs.ca = Math.cos(la); cs.sa = Math.sin(la);
+      var narrow = W < 700;
+      cs.R = Math.min(W * (narrow ? 0.46 : 0.5), H * (narrow ? 0.34 : 0.4)) * cam.zoom;
+      cs.cx = W / 2; cs.cy = H * 0.5;
+      if (narrow && shift > 0.001) {
+        var r = pop.getBoundingClientRect(), hr = canvas.getBoundingClientRect();
+        var top = Math.max(150, 0), bot = Math.max(top + 120, r.top - hr.top - 8);
+        var midY = (top + bot) / 2, rr = Math.min(cs.R, (bot - top) / 2 * 0.95);
+        cs.cy = cs.cy + (midY - cs.cy) * shift; cs.R = cs.R + (rr - cs.R) * shift;
+      }
+    }
+    var out = [0, 0, 0];
+    function proj(x, y, z) {
+      var x1 = x * cs.cl - z * cs.sl, z1 = x * cs.sl + z * cs.cl;
+      var y2 = y * cs.ca - z1 * cs.sa, z2 = y * cs.sa + z1 * cs.ca;
+      out[0] = cs.cx + cs.R * x1; out[1] = cs.cy - cs.R * y2; out[2] = z2; return out;
+    }
+    function visible(x, y, z) { // after proj(); lifted points above limb stay visible
+      var dx = (out[0] - cs.cx) / cs.R, dy = (out[1] - cs.cy) / cs.R;
+      return out[2] > 0 || dx * dx + dy * dy > 1;
+    }
+
+    /* ---------- path building ---------- */
+    function slerpPts(a, b, steps, lift, arr) {
+      var dot = Math.max(-1, Math.min(1, a[0]*b[0] + a[1]*b[1] + a[2]*b[2])), om = Math.acos(dot), so = Math.sin(om);
+      for (var i = 0; i <= steps; i++) {
+        var u = i / steps, k1, k2;
+        if (so < 1e-6) { k1 = 1 - u; k2 = u; } else { k1 = Math.sin((1 - u) * om) / so; k2 = Math.sin(u * om) / so; }
+        var r = 1 + lift * Math.sin(Math.PI * u);
+        arr.push((a[0]*k1 + b[0]*k2) * r, (a[1]*k1 + b[1]*k2) * r, (a[2]*k1 + b[2]*k2) * r);
+      }
+      return om;
+    }
+    function gcd(A, B) { // km, haversine
+      var p1 = A[0] * D2R, p2 = B[0] * D2R, dl = (B[1] - A[1]) * D2R, dp = p2 - p1;
+      var h = Math.sin(dp / 2) * Math.sin(dp / 2) + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) * Math.sin(dl / 2);
+      return 12742 * Math.asin(Math.min(1, Math.sqrt(h)));
+    }
+    function buildPath(c) {
+      var pts = [], hops = [];
+      for (var i = 0; i < c.route.length - 1; i++) {
+        var A = AIR[c.route[i]], B = AIR[c.route[i + 1]];
+        if (!A || !B) return false;
+        var a = vec(A[0], A[1]), b = vec(B[0], B[1]);
+        var om = Math.acos(Math.max(-1, Math.min(1, a[0]*b[0] + a[1]*b[1] + a[2]*b[2])));
+        var steps = Math.max(4, Math.min(48, Math.ceil(om * 18)));
+        var start = pts.length / 3;
+        slerpPts(a, b, steps, 0.02 + 0.2 * om / Math.PI, pts);
+        hops.push(start);
+        if (i < c.route.length - 2) { pts.length -= 3; }   // drop shared joint point
+      }
+      c.pts = new Float32Array(pts);
+      var n = c.pts.length / 3, s = new Float32Array(n), tot = 0;
+      for (var j = 1; j < n; j++) {
+        var dx = c.pts[j*3] - c.pts[j*3-3], dy = c.pts[j*3+1] - c.pts[j*3-2], dz = c.pts[j*3+2] - c.pts[j*3-1];
+        tot += Math.sqrt(dx*dx + dy*dy + dz*dz); s[j] = tot;
+      }
+      for (j = 1; j < n; j++) s[j] /= tot;
+      c.s = s; c.n = n;
+      var D = AIR[c.route[c.route.length - 1]]; c.dest = vec(D[0], D[1]); c.destLL = D;
+      c.joints = c.route.map(function (code) { var P = AIR[code]; return { code: code, v: vec(P[0], P[1]) }; });
+      var flown = 0, direct = 0;
+      for (var q = 0; q < c.route.length - 1; q++) { var A2 = AIR[c.route[q]], B2 = AIR[c.route[q + 1]]; flown += gcd(A2, B2); }
+      direct = gcd(AIR[c.route[0]], AIR[c.route[c.route.length - 1]]);
+      c.detour = direct > 50 ? flown / direct : 1;
+      c.hue = priceHue(c.price);
+      return true;
+    }
+
+    /* ---------- dataset ---------- */
+    function setCities(list, keepProg) {
+      var old = byKey;
+      byKey = {};
+      cities = [];
+      list.forEach(function (c) {
+        if (!buildPath(c)) return;
+        var o = old[c.key];
+        c.prog = keepProg && o ? o.prog : 0;
+        byKey[c.key] = c; cities.push(c);
+      });
+      cities.sort(function (a, b) { return a.price - b.price || (a.key < b.key ? -1 : 1); });
+      N500 = Math.max(1, cities.filter(function (c) { return c.price <= 500; }).length);
+      cities.forEach(function (c, i) { c.start = introActive ? 0.1 + 2.7 * Math.min(i / N500, 1) : 0; c.rank = i; });
+      if (sel && !byKey[sel.key]) { sel = null; hidePop(); }
+      else if (sel) sel = byKey[sel.key];
+      renderStats(); renderList();
+    }
+    function inBudget() { return cities.filter(function (c) { return c.price <= budget; }); }
+    function renderStats() {
+      var v = inBudget();
+      $("bud").textContent = budget.toLocaleString("en-US");
+      $("count").textContent = v.length.toLocaleString("en-US");
+      if (v.length) {
+        var c = v[0], far = v.slice().sort(function (a, b) { return b.route.length - a.route.length || a.price - b.price; })[0];
+        var farOut = v.filter(function (x) { return x.country !== "United States"; })[0];
+        $("cheap").innerHTML = farOut ? "cheapest abroad: <b>" + esc(farOut.city) + " " + money(farOut.price) + "</b>" : "cheapest: <b>" + esc(c.city) + " " + money(c.price) + "</b>";
+      } else $("cheap").textContent = "nothing under this budget";
+      document.title = "Where " + money(budget) + " flies you from SFO — Kiwi.com MCP · #MCPMonday";
+    }
+    function stampText() {
+      if (mode === "live" && liveInfo) {
+        return "<b>Fares fetched live from the Kiwi.com MCP</b> at " + esc(liveInfo.when) + " PT · " + liveInfo.done + " of " + liveInfo.total + " searches" + (liveInfo.running ? " …" : "") + " · one-way, 1 adult, departing Jan 12–18";
+      }
+      var a = DATA.capturedStart, b = DATA.capturedEnd;
+      return "<b>Fares as captured</b> " + esc(ptStamp(a, true)) + "–" + esc(ptStamp(b, false).replace(/\s?(AM|PM)/, " $1")) + " PT · Kiwi.com MCP · one-way, 1 adult, departing Jan 12–18";
+    }
+    function renderStamp() { $("stamp").innerHTML = stampText(); }
+
+    /* ---------- popout ---------- */
+    var pop = $("pop");
+    function hidePop() { pop.hidden = true; pop.classList.remove("pinned"); pinned = false; popKind = ""; }
+    var popKind = "";
+    function showPop(html, pin, kind) {
+      pop.innerHTML = '<button type="button" class="x" aria-label="Close">×</button>' + html;
+      pop.hidden = false; pinned = !!pin; popKind = kind || "";
+      pop.classList.toggle("pinned", !!pin);
+      $("callbtn").setAttribute("aria-pressed", kind === "call" ? "true" : "false");
+    }
+    pop.addEventListener("click", function (e) { if (e.target.closest && e.target.closest(".x")) { closeSel(); } });
+    function closeSel() { sel = null; hov = null; hidePop(); $("callbtn").setAttribute("aria-pressed", "false"); }
+    function cityHtml(c) {
+      var bag = c.baggage || {}, bagTxt = [];
+      if (bag.personalItem) bagTxt.push("personal item"); if (bag.cabinBag) bagTxt.push("cabin bag");
+      var bagLine = (bagTxt.length ? bagTxt.join(" + ") + " included" : "no bags listed") + "; " + (bag.checkedBag ? bag.checkedBag + " checked bag included" : "checked bag not included");
+      var legs = "";
+      c.segs.forEach(function (g, i) {
+        if (i > 0) {
+          var lay = (utcMs(g.dep) - utcMs(c.segs[i - 1].arr)) / 1000;
+          legs += '<li class="lay">Layover in ' + esc(g.fromCity) + " (" + esc(g.from) + "): " + hhmm(lay) + "</li>";
+        }
+        var nextDay = parts(g.arr).d !== parts(g.dep).d ? " +1" : "";
+        legs += "<li><b>" + esc(g.carrier) + " " + esc(g.fn) + "</b><br>" + esc(g.from) + " " + clock(g.dep) + " → " + esc(g.to) + " " + clock(g.arr) + nextDay + " · " + hhmm(g.sec) + "</li>";
+      });
+      var stops = c.stops === 0 ? "nonstop" : c.stops + (c.stops === 1 ? " stop" : " stops");
+      var when = mode === "live" && liveInfo ? "fetched live " + esc(liveInfo.when) + " PT" : "captured " + esc(ptStamp(DATA.capturedStart, true)) + " PT";
+      return '<h3 style="--c:hsl(' + c.hue.toFixed(0) + ' 90% 62%)">' + esc(c.city) + ", " + esc(c.country) + '</h3>' +
+        '<div class="price" style="--c:hsl(' + c.hue.toFixed(0) + ' 90% 62%)">' + money(c.price) + '<small>one way</small></div>' +
+        '<p class="meta">' + dayOf(c.dep) + " · " + hhmm(c.durationSec) + " door to door · " + stops + (c.detour > 1.25 && c.route.length > 2 ? " · flies " + c.detour.toFixed(1) + "× the direct distance" : "") + '</p>' +
+        '<a class="book" href="' + esc(c.bookingUrl) + '" target="_blank" rel="noopener noreferrer">Book on Kiwi.com ↗</a>' +
+        '<span class="lab" style="--c:hsl(' + c.hue.toFixed(0) + ' 90% 62%)">Route</span><p><code>' + c.route.map(esc).join(" → ") + '</code></p>' +
+        '<span class="lab" style="--c:hsl(' + c.hue.toFixed(0) + ' 90% 62%)">Flights</span><ol class="legs">' + legs + '</ol>' +
+        '<span class="lab" style="--c:hsl(' + c.hue.toFixed(0) + ' 90% 62%)">Bags</span><p>' + esc(bagLine) + '.</p>' +
+        '<p class="hint">Fare ' + when + '. Prices change; Kiwi.com may show a different fare. Returned by <code>search-flight</code> for “' + esc(c.query) + '”.</p>';
+    }
+    function showCity(c, pin) { showPop(cityHtml(c), pin, "city"); }
+    function callHtml() {
+      var ex = DATA.example, a = ex.call.arguments;
+      var r = ex.reply, it = r.itineraries[0];
+      var line = it ? esc(it.outbound.segments[it.outbound.segments.length - 1].toCity) + " " + money(it.price) + " via " + esc(it.outbound.route.slice(1, -1).join(", ") || "nonstop") : "";
+      return '<h3>The agent’s call</h3><p class="meta">Real call to <code>' + MCP_URL.replace("https://", "") + '</code>, saved in this page.</p>' +
+        '<span class="lab">Tool call</span><pre>' + esc("search-flight\n" + JSON.stringify(a, null, 2)) + '</pre>' +
+        '<span class="lab">Reply</span><p><code>resultsCount: ' + r.resultsCount + '</code> <code>searchTimeMs: ' + r.searchTimeMs + '</code><br>First itinerary: ' + line + '.</p>' +
+        '<p class="hint"><a href="#call">Full call and reply below ↓</a>. The page then repeats the call for ' + DATA.queries.length + ' places and merges the answers.</p>';
+    }
+
+    /* ---------- canvas ---------- */
+    var canvas = $("globe"), ctx = null, W = 0, H = 0, DPR = 1;
+    try { ctx = canvas.getContext("2d"); } catch (e) { ctx = null; }
+    if (!ctx) document.documentElement.classList.add("nocanvas");
+    var hit = [];   // screen positions of dots for hit testing
+    function resize() {
+      var r = canvas.getBoundingClientRect();
+      DPR = Math.min(window.devicePixelRatio || 1, 2);
+      W = Math.max(1, Math.round(r.width)); H = Math.max(1, Math.round(r.height));
+      canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+    }
+    var landPath = [];
+    function drawGlobe(t) {
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      setCam(W, H);
+      var R = cs.R, cx = cs.cx, cy = cs.cy;
+      // atmosphere + disc
+      var g = ctx.createRadialGradient(cx - R * 0.25, cy - R * 0.3, R * 0.1, cx, cy, R * 1.0);
+      g.addColorStop(0, "#0e1a2b"); g.addColorStop(1, "#070d16");
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.fillStyle = g; ctx.fill();
+      var rim = ctx.createRadialGradient(cx, cy, R * 0.97, cx, cy, R * 1.14);
+      rim.addColorStop(0, "rgba(54,227,195,0)"); rim.addColorStop(0.25, "rgba(54,227,195,0.22)"); rim.addColorStop(1, "rgba(54,227,195,0)");
+      ctx.beginPath(); ctx.arc(cx, cy, R * 1.14, 0, TAU); ctx.fillStyle = rim; ctx.fill();
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.strokeStyle = "rgba(120,160,200,0.28)"; ctx.lineWidth = 1; ctx.stroke();
+      // land dots
+      ctx.beginPath();
+      var sz = Math.max(1.1, R / 210);
+      for (var i = 0; i < LAND.length; i += 3) {
+        proj(LAND[i], LAND[i + 1], LAND[i + 2]);
+        if (out[2] > 0.02) ctx.rect(out[0] - sz / 2, out[1] - sz / 2, sz, sz);
+      }
+      ctx.fillStyle = "rgba(120,160,205,0.55)"; ctx.fill();
+
+      hit.length = 0;
+      var selKey = sel ? sel.key : (hov ? hov.key : null);
+      var dim = selKey ? 0.42 : 1;
+      // arcs
+      ctx.globalCompositeOperation = "lighter";
+      ctx.lineCap = "round"; ctx.lineJoin = "round";
+      for (i = 0; i < cities.length; i++) {
+        var c = cities[i];
+        if (c.prog <= 0.003) continue;
+        if (c.key === selKey) continue;
+        strokeCity(c, c.prog, 0.17 * dim, 1.0);
+      }
+      ctx.globalCompositeOperation = "source-over";
+      // destination dots
+      for (i = 0; i < cities.length; i++) {
+        c = cities[i];
+        if (c.prog < 0.97) continue;
+        proj(c.dest[0], c.dest[1], c.dest[2]);
+        if (out[2] <= 0.03) continue;
+        var rr = (c.key === selKey ? 4.2 : 2.3) * Math.min(1.35, Math.max(0.8, cs.R / 300));
+        ctx.beginPath(); ctx.arc(out[0], out[1], rr, 0, TAU);
+        ctx.fillStyle = priceColor(c.price, c.key === selKey ? 1 : 0.9 * (selKey ? 0.7 : 1)); ctx.fill();
+        hit.push([out[0], out[1], c]);
+      }
+      // selected route
+      var cc = sel || hov;
+      if (cc && cc.prog > 0.01) {
+        ctx.globalCompositeOperation = "lighter";
+        strokeCity(cc, cc.prog, 0.55, 3.2);
+        ctx.globalCompositeOperation = "source-over";
+        strokeCity(cc, cc.prog, 0.95, 1.7, true);
+        ctx.font = "600 11px -apple-system, Segoe UI, sans-serif"; ctx.textBaseline = "middle";
+        for (var j = 0; j < cc.joints.length; j++) {
+          var J = cc.joints[j]; proj(J.v[0], J.v[1], J.v[2]);
+          if (out[2] <= 0.02) continue;
+          ctx.beginPath(); ctx.arc(out[0], out[1], j === 0 || j === cc.joints.length - 1 ? 4.5 : 3.4, 0, TAU);
+          ctx.fillStyle = j === 0 ? "#fff" : (j === cc.joints.length - 1 ? priceColor(cc.price, 1) : "#f0a040"); ctx.fill();
+          ctx.strokeStyle = "#05080d"; ctx.lineWidth = 1.5; ctx.stroke();
+          label(J.code, out[0] + 8, out[1] - 9, "#e6edf5");
+        }
+        proj(cc.dest[0], cc.dest[1], cc.dest[2]);
+        if (out[2] > 0.02) label(cc.city + " " + money(cc.price), out[0] + 9, out[1] + 11, "#ffffff", true);
+      }
+      // featured labels
+      if (!sel) {
+        ctx.font = "600 11px -apple-system, Segoe UI, sans-serif"; ctx.textBaseline = "middle";
+        var placed = [];
+        var maxLabels = W < 700 ? 4 : 8;
+        for (i = 0; i < FEATURED.length && placed.length < maxLabels; i++) {
+          c = byKey[FEATURED[i]];
+          if (!c || c.prog < 0.97 || c.price > budget) continue;
+          proj(c.dest[0], c.dest[1], c.dest[2]); if (out[2] <= 0.15) continue;
+          var ok = true; for (var q = 0; q < placed.length; q++) if (Math.abs(placed[q][0] - out[0]) < 70 && Math.abs(placed[q][1] - out[1]) < 14) ok = false;
+          if (!ok) continue; placed.push([out[0], out[1]]);
+          label(c.city + " " + money(c.price), out[0] + 7, out[1] - 7, "#cfd8e3");
+        }
+      }
+      // origin
+      if (SFO) {
+        proj(SFO[0], SFO[1], SFO[2]);
+        if (out[2] > 0.02) {
+          var pulse = 0.5 + 0.5 * Math.sin(t / 420);
+          ctx.beginPath(); ctx.arc(out[0], out[1], 6 + 6 * pulse, 0, TAU); ctx.strokeStyle = "rgba(255,255,255," + (0.5 - 0.35 * pulse) + ")"; ctx.lineWidth = 1.2; ctx.stroke();
+          ctx.beginPath(); ctx.arc(out[0], out[1], 4.2, 0, TAU); ctx.fillStyle = "#fff"; ctx.fill();
+          ctx.font = "700 12px -apple-system, Segoe UI, sans-serif"; ctx.textBaseline = "middle";
+          if (!(sel || hov)) label("SFO", out[0] + 9, out[1] + 12, "#ffffff");
+        }
+      }
+    }
+    function label(text, x, y, color, bold) {
+      ctx.font = (bold ? "700 12.5px" : "600 11px") + " -apple-system, Segoe UI, sans-serif"; ctx.textBaseline = "middle"; ctx.textAlign = "left";
+      if (x + ctx.measureText(text).width > W - 6) { ctx.textAlign = "right"; x -= 18; }
+      ctx.lineWidth = 3.5; ctx.strokeStyle = "rgba(5,8,13,0.92)"; ctx.strokeText(text, x, y);
+      ctx.fillStyle = color; ctx.fillText(text, x, y); ctx.textAlign = "left";
+    }
+    function strokeCity(c, prog, alpha, width, white) {
+      var P = c.pts, S = c.s, n = c.n, pen = false, lx = 0, ly = 0;
+      ctx.beginPath();
+      for (var k = 0; k < n; k++) {
+        var s = S[k], last = false;
+        if (s > prog) { last = true; }
+        var x, y, z;
+        if (last) {
+          var f = (prog - S[k - 1]) / (s - S[k - 1] || 1);
+          x = P[k*3-3] + (P[k*3] - P[k*3-3]) * f; y = P[k*3-2] + (P[k*3+1] - P[k*3-2]) * f; z = P[k*3-1] + (P[k*3+2] - P[k*3-1]) * f;
+        } else { x = P[k*3]; y = P[k*3+1]; z = P[k*3+2]; }
+        proj(x, y, z);
+        if (visible()) { if (!pen) { ctx.moveTo(out[0], out[1]); pen = true; } else ctx.lineTo(out[0], out[1]); lx = out[0]; ly = out[1]; }
+        else pen = false;
+        if (last) break;
+      }
+      ctx.lineWidth = width; ctx.strokeStyle = white ? "rgba(255,255,255," + alpha + ")" : "hsla(" + c.hue.toFixed(0) + ",92%,62%," + alpha + ")";
+      ctx.stroke();
+      if (prog < 0.995 && pen) { ctx.beginPath(); ctx.arc(lx, ly, 2.2, 0, TAU); ctx.fillStyle = "rgba(255,255,255," + Math.min(1, alpha * 3) + ")"; ctx.fill(); }
+    }
+
+    /* ---------- loop ---------- */
+    var lastT = 0, visibleOn = true, running = false;
+    function step(t) {
+      if (!running) return;
+      requestAnimationFrame(step);
+      var dt = Math.min(0.05, (t - lastT) / 1000 || 0.016); lastT = t;
+      if (!visibleOn || document.hidden || !ctx) return;
+      if (!introStart) introStart = t;
+      var it = (t - introStart) / 1000;
+      if (introActive && it > 3.9) { introActive = false; }
+      var wantShift = (!pop.hidden && pinned && popKind === "city" && W < 700) ? 1 : 0;
+      shift += (wantShift - shift) * Math.min(1, dt * 7);
+      // camera
+      if (auto && !sel && !hov && popKind !== "city") { cam.lon += 6 * dt; if (cam.lon > 180) cam.lon -= 360; }
+      if (cam.tlon != null) {
+        var dl = ((cam.tlon - cam.lon + 540) % 360) - 180, k = 1 - Math.pow(0.0015, dt);
+        cam.lon += dl * k; cam.lat += (cam.tlat - cam.lat) * k;
+        if (Math.abs(dl) < 0.1 && Math.abs(cam.tlat - cam.lat) < 0.1) cam.tlon = null;
+      }
+      // arc progress
+      var anyMoving = false;
+      for (var i = 0; i < cities.length; i++) {
+        var c = cities[i], want = c.price <= budget ? 1 : 0;
+        if (introActive && c.start > it) { continue; }
+        if (c.prog < want) c.prog = Math.min(want, c.prog + dt / (introActive ? 0.9 : 0.55));
+        else if (c.prog > want) c.prog = Math.max(want, c.prog - dt / 0.35);
+      }
+      drawGlobe(t);
+    }
+    function start() { if (running) return; running = true; lastT = performance.now(); requestAnimationFrame(step); }
+
+    /* ---------- interaction ---------- */
+    var ptrs = {}, drag = null, pinch = null;
+    function pos(e) { var r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+    function nearest(x, y, rad) {
+      var best = null, bd = rad * rad;
+      for (var i = 0; i < hit.length; i++) { var dx = hit[i][0] - x, dy = hit[i][1] - y, d = dx*dx + dy*dy; if (d < bd) { bd = d; best = hit[i][2]; } }
+      return best;
+    }
+    canvas.addEventListener("pointerdown", function (e) {
+      ptrs[e.pointerId] = pos(e); try { canvas.setPointerCapture(e.pointerId); } catch (x) {}
+      var ids = Object.keys(ptrs);
+      auto = false;
+      if (ids.length === 2) { var a = ptrs[ids[0]], b = ptrs[ids[1]]; pinch = { d: Math.hypot(a[0]-b[0], a[1]-b[1]), z: cam.zoom }; drag = null; }
+      else { var p = pos(e); drag = { x: p[0], y: p[1], lon: cam.lon, lat: cam.lat, moved: false, touch: e.pointerType !== "mouse" }; cam.tlon = null; }
+    });
+    canvas.addEventListener("pointermove", function (e) {
+      var p = pos(e);
+      if (ptrs[e.pointerId]) ptrs[e.pointerId] = p;
+      var ids = Object.keys(ptrs);
+      if (pinch && ids.length === 2) {
+        var a = ptrs[ids[0]], b = ptrs[ids[1]];
+        cam.zoom = Math.max(0.65, Math.min(2.6, pinch.z * Math.hypot(a[0]-b[0], a[1]-b[1]) / pinch.d)); return;
+      }
+      if (drag) {
+        var dx = p[0] - drag.x, dy = p[1] - drag.y;
+        if (Math.abs(dx) + Math.abs(dy) > 5) drag.moved = true;
+        if (drag.moved) {
+          canvas.classList.add("dragging");
+          var sc = 90 / cs.R;
+          cam.lon = drag.lon - dx * sc * 1.2;
+          if (!drag.touch) cam.lat = Math.max(-80, Math.min(80, drag.lat + dy * sc * 1.2));
+          while (cam.lon > 180) cam.lon -= 360; while (cam.lon < -180) cam.lon += 360;
+        }
+      } else if (e.pointerType === "mouse" && !pinned) {
+        var c = nearest(p[0], p[1], 12);
+        if (c !== hov) { hov = c; if (c) showCity(c, false); else hidePop(); }
+      }
+    });
+    function endPtr(e) {
+      var p = pos(e);
+      if (drag && !drag.moved && ptrs[e.pointerId]) {
+        var c = nearest(p[0], p[1], e.pointerType === "mouse" ? 14 : 24);
+        if (c) select(c, true); else if (popKind === "city") closeSel();
+      }
+      delete ptrs[e.pointerId]; pinch = null; drag = null; canvas.classList.remove("dragging");
+    }
+    canvas.addEventListener("pointerup", endPtr);
+    canvas.addEventListener("pointercancel", function (e) { delete ptrs[e.pointerId]; pinch = null; drag = null; canvas.classList.remove("dragging"); });
+    canvas.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse" && !pinned && popKind === "city") { hov = null; hidePop(); } });
+    canvas.addEventListener("wheel", function (e) { if (!e.ctrlKey && Math.abs(e.deltaY) < 1) return; e.preventDefault(); auto = false; cam.zoom = Math.max(0.65, Math.min(2.6, cam.zoom * Math.exp(-e.deltaY * 0.0015))); }, { passive: false });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeSel(); });
+
+    function select(c, focus) {
+      sel = c; hov = null; auto = false;
+      showCity(c, true);
+      if (focus) {
+        var x = 0, y = 0, z = 0;
+        c.joints.forEach(function (J) { x += J.v[0]; y += J.v[1]; z += J.v[2]; });
+        var L = Math.hypot(x, y, z) || 1; x /= L; y /= L; z /= L;
+        var lat = Math.asin(y) / D2R, lon = Math.atan2(x, z) / D2R;
+        // keep the destination in view if the route midpoint is on the far side
+        var d = c.destLL; var dv = vec(d[0], d[1]);
+        var m = [x, y, z]; var cosAng = m[0]*dv[0] + m[1]*dv[1] + m[2]*dv[2];
+        if (cosAng < 0.2) { lat = d[0]; lon = d[1]; }
+        cam.tlon = lon; cam.tlat = Math.max(-60, Math.min(60, lat * 0.85));
+      }
+    }
+
+    /* ---------- controls ---------- */
+    var sl = $("slider");
+    var rafList = 0;
+    sl.addEventListener("input", function () {
+      budget = +sl.value; renderStats();
+      if (sel && sel.price > budget) { sel = null; hidePop(); }
+      clearTimeout(rafList); rafList = setTimeout(renderList, 120);
+    });
+    function renderRegions() {
+      $("regions").innerHTML = REGIONS.map(function (r, i) { return '<button type="button" data-i="' + i + '">' + r.n + '</button>'; }).join("");
+      $("regions").addEventListener("click", function (e) {
+        var b = e.target.closest("button"); if (!b) return; var r = REGIONS[+b.dataset.i];
+        auto = false; cam.tlon = r.lon; cam.tlat = r.lat; cam.zoom = Math.max(cam.zoom, 1);
+      });
+    }
+    $("weird").addEventListener("click", function () {
+      var v = inBudget().filter(function (c) { return c.prog > 0.5; });
+      if (!v.length) return;
+      v = v.filter(function (c) { return c.route.length > 2; });
+      if (!v.length) return;
+      v.sort(function (a, b) { return b.detour - a.detour; });
+      select(v[0], true);
+    });
+    $("callbtn").addEventListener("click", function () {
+      if (popKind === "call") { closeSel(); return; }
+      sel = null; hov = null; showPop(callHtml(), true, "call");
+    });
+    $("livebtn").addEventListener("click", function () { if (liveRunning) { liveAbort = true; return; } if (mode === "live") backToSnapshot(); else goLive(); });
+
+    /* ---------- live refresh ---------- */
+    function rpc(body, timeoutMs) {
+      var ctl = new AbortController(), to = setTimeout(function () { ctl.abort(); }, timeoutMs || 45000);
+      return fetch(MCP_URL, { method: "POST", headers: { "content-type": "application/json", "accept": "application/json, text/event-stream" }, body: JSON.stringify(body), signal: ctl.signal })
+        .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
+        .then(function (txt) {
+          clearTimeout(to);
+          var lines = txt.split("\n");
+          for (var i = 0; i < lines.length; i++) if (lines[i].indexOf("data:") === 0) return JSON.parse(lines[i].slice(5));
+          return JSON.parse(txt);
+        });
+    }
+    function searchOnce(flyTo) {
+      var a = {}; for (var k in DATA.example.call.arguments) a[k] = DATA.example.call.arguments[k]; a.flyTo = flyTo;
+      return rpc({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "search-flight", arguments: a } }).then(function (r) {
+        var s = r && r.result && r.result.structuredContent;
+        if (!s) throw new Error("no result");
+        if (s.error) throw new Error(s.error);
+        return s;
+      });
+    }
+    function toCity(it, q) {
+      var ob = it.outbound, segs = ob.segments;
+      return { key: it.imageId, city: segs[segs.length - 1].toCity, country: segs[segs.length - 1].toCountry, to: ob.to, price: it.price, durationSec: it.totalDurationSeconds,
+        bookingUrl: it.bookingUrl, dep: ob.departureTime, arr: ob.arrivalTime, stops: ob.stops, route: ob.route, baggage: it.baggage,
+        segs: segs.map(function (g) { return { from: g.from, to: g.to, fromCity: g.fromCity, toCity: g.toCity, carrier: g.carrierName, fn: g.flightNumber, dep: g.departureTime, arr: g.arrivalTime, sec: g.durationSeconds }; }), query: q };
+    }
+    function goLive() {
+      var btn = $("livebtn");
+      liveRunning = true; liveAbort = false; btn.textContent = "Stop";
+      var qs = DATA.queries.map(function (q) { return q.flyTo; });
+      var best = {}, done = 0, failed = 0, idx = 0, consec = 0;
+      mode = "live"; liveInfo = { when: ptStamp(new Date().toISOString(), false), done: 0, total: qs.length, running: true };
+      introActive = false; renderStamp();
+      var ensure = AIR_ALL ? Promise.resolve() : fetch("airports.json").then(function (r) { return r.json(); }).then(function (j) { AIR_ALL = j; for (var k in j) if (!AIR[k]) AIR[k] = j[k]; });
+      function refresh() {
+        var list = Object.keys(best).map(function (k) { return best[k]; });
+        list.forEach(function (c) { if (!c.pts) c.pts = null; });
+        setCities(list.filter(function (c) { return c.route.every(function (a) { return AIR[a]; }); }), true);
+        // new cities start fresh
+        cities.forEach(function (c) { c.start = 0; });
+      }
+      function worker() {
+        if (liveAbort || idx >= qs.length) return Promise.resolve();
+        var q = qs[idx++], tries = 0;
+        function attempt() {
+          return searchOnce(q).catch(function (err) {
+            if (liveAbort) throw err;
+            tries++; if (tries >= 3) throw err;
+            return new Promise(function (res) { setTimeout(res, 2500 * tries); }).then(attempt);
+          });
+        }
+        return attempt().then(function (s) {
+          s.itineraries.forEach(function (it) { var c = toCity(it, q); if (!best[c.key] || c.price < best[c.key].price) best[c.key] = c; });
+          done++; liveInfo.done = done; refresh(); renderStamp();
+          consec = 0;
+        }, function () { failed++; consec++; done++; liveInfo.done = done; renderStamp(); if (consec >= 3 && !Object.keys(best).length) liveAbort = true; }).then(worker);
+      }
+      ensure.then(function () { return Promise.all([worker(), worker()]); }).then(function () {
+        liveRunning = false; liveInfo.running = false;
+        if (!Object.keys(best).length) {
+          btn.textContent = "Refresh live"; mode = "snapshot"; liveInfo = null; renderStamp();
+          setCities(JSON.parse(JSON.stringify(DATA.cities)), true);
+          showPop('<h3>Live refresh did not work</h3><p>The Kiwi.com server did not answer from this browser, so the page is back on the saved snapshot.</p>', true, "msg");
+          return;
+        }
+        liveInfo.when = ptStamp(new Date().toISOString(), false);
+        btn.textContent = "Back to snapshot"; renderStamp();
+        if (failed) $("stamp").innerHTML += " · " + failed + " searches failed and are missing";
+      }).catch(function () {
+        liveRunning = false; btn.textContent = "Refresh live"; mode = "snapshot"; liveInfo = null; renderStamp();
+        setCities(JSON.parse(JSON.stringify(DATA.cities)), true);
+        showPop('<h3>Live refresh did not work</h3><p>The page could not reach the Kiwi.com server from this browser, so it is back on the saved snapshot.</p>', true, "msg");
+      });
+    }
+    function backToSnapshot() {
+      mode = "snapshot"; liveInfo = null; $("livebtn").textContent = "Refresh live"; renderStamp();
+      setCities(JSON.parse(JSON.stringify(DATA.cities)), true);
+    }
+
+    /* ---------- sheet ---------- */
+    function renderList() {
+      var v = inBudget().slice(0, 60);
+      $("list").innerHTML = v.map(function (c) { return '<li><a href="' + esc(c.bookingUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(c.city) + '</a><span>' + (c.route.length - 1) + '</span><b>' + money(c.price) + '</b></li>'; }).join("");
+      $("list-note").textContent = inBudget().length + " cities at or under " + money(budget) + (inBudget().length > 60 ? "; showing the cheapest 60" : "") + ". Cheapest first. The number is flights taken, not stops. Each name opens the Kiwi.com booking link.";
+    }
+    function renderSheet() {
+      var cap = ptStamp(DATA.capturedStart, true) + "–" + ptStamp(DATA.capturedEnd, false);
+      $("honest").innerHTML = "<strong>Honest label.</strong> This page does not run a language model and nothing here is invented. Every fare, route, airline and booking link is what the Kiwi.com MCP server returned to the " + DATA.queries.length + " searches below, run on " + esc(cap) + " PT. Prices change quickly and the booking link may show a different fare. The Refresh live button calls the same public server from your browser, no key needed.";
+      $("prompts").innerHTML = [
+        "What's the cheapest one-way flight from San Francisco to anywhere in Japan the week of Jan 15? Show one option per city.",
+        "Find a round trip from Seattle to Lisbon in March, flexible by 3 days, with a checked bag and at most one stop.",
+        "Which European cities can I reach from New York for under $300 one-way next month?"
+      ].map(function (p, i) { return '<div class="prompt"><p id="pr' + i + '">' + esc(p) + '</p><button class="copy-btn" type="button" data-copy-target="#pr' + i + '">Copy</button></div>'; }).join("");
+      var ex = DATA.example;
+      $("call-intro").textContent = "This is the call behind the “Europe” search, run on " + ptStamp(ex.capturedAt, true) + " PT. The server took " + ex.reply.searchTimeMs + " ms and returned " + ex.itinerariesReturned + " itineraries, one per city. Only the first is shown, the rest are in captured.json. Dates are dd/mm/yyyy.";
+      $("call-args").textContent = JSON.stringify({ name: "search-flight", arguments: ex.call.arguments }, null, 2);
+      $("call-reply").textContent = JSON.stringify(ex.reply, null, 2);
+      $("call-note").textContent = "Sanitized: the server needs no key, so there is nothing to strip. The reply is trimmed to the first of " + ex.itinerariesReturned + " itineraries, otherwise exactly as returned.";
+      $("queries").querySelector("tbody").innerHTML = DATA.queries.map(function (q) { return "<tr><td><code>" + esc(q.flyTo) + "</code></td><td class='n'>" + q.results + "</td><td class='n'>" + (q.searchTimeMs == null ? "" : q.searchTimeMs) + "</td></tr>"; }).join("");
+    }
+    document.addEventListener("click", function (e) {
+      var b = e.target.closest && e.target.closest(".copy-btn"); if (!b) return;
+      var el = document.querySelector(b.getAttribute("data-copy-target")); if (!el) return;
+      var txt = el.textContent;
+      (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).catch(function () {
+        var ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); } catch (x) {} ta.remove();
+      }).then(function () { b.classList.add("done"); var o = b.textContent; b.textContent = "Copied"; setTimeout(function () { b.classList.remove("done"); b.textContent = o; }, 1400); });
+    });
+
+    /* ---------- boot ---------- */
+    function fail(msg) {
+      document.documentElement.classList.add("nocanvas");
+      $("fallback").innerHTML = "<p><strong>" + esc(msg) + "</strong></p>";
+    }
+    window.addEventListener("error", function () { /* surface nothing noisy; page keeps working */ });
+    Promise.all([fetch("captured.json").then(function (r) { return r.json(); }), fetch("land.json").then(function (r) { return r.json(); })]).then(function (res) {
+      DATA = res[0];
+      AIR = DATA.airports;
+      for (var i = 0; i < res[1].length; i += 2) { var v = vec(res[1][i + 1] / 10, res[1][i] / 10); LAND.push(v[0], v[1], v[2]); }
+      SFO = vec(AIR.SFO[0], AIR.SFO[1]);
+      renderRegions(); renderSheet(); renderStamp();
+      if (POSTER) {
+        var qp = new URLSearchParams(location.search);
+        cam.lon = +(qp.get("lon") || -75); cam.lat = +(qp.get("lat") || 30); cam.zoom = +(qp.get("zoom") || 1);
+      }
+      setCities(JSON.parse(JSON.stringify(DATA.cities)), false);
+      if (POSTER) { introActive = false; cities.forEach(function (c) { c.prog = c.price <= budget ? 1 : 0; c.start = 0; }); }
+      if (ctx) {
+        resize(); start();
+        window.addEventListener("resize", function () { resize(); });
+        if ("IntersectionObserver" in window) new IntersectionObserver(function (en) { visibleOn = en[0].isIntersecting; }).observe($("hero"));
+      }
+      window.__kiwi = { cities: function () { return cities; }, select: function (k) { select(byKey[k], true); }, screenOf: function (k) { for (var i = 0; i < hit.length; i++) if (hit[i][2].key === k) { var r = canvas.getBoundingClientRect(); return [hit[i][0] + r.left, hit[i][1] + r.top]; } return null; }, state: function () { return { budget: budget, n: inBudget().length, mode: mode }; } };
+    }).catch(function (err) { fail("The saved fares did not load. Reload the page to try again."); });
+  })();
+  </script>
+</body>
+</html>
