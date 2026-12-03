@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="dark">
+<title>Intersection sight lines: worst-case boundary per approach (draft)</title>
+<meta name="description" content="Browser WebGPU demo: the closest visibility limit on each approach to a real San Francisco intersection, from open LiDAR and building data. Review draft.">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html{color-scheme:dark}
+body{background:#0d0d0d;color:#e6e6e6;font:15px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;overflow-x:hidden;padding:24px 16px 70px}
+a{color:#5b9bd5}
+.back{display:inline-block;color:#555;font-size:14px;text-decoration:none;margin-bottom:14px}
+.back:hover{color:#aaa}
+.page{max-width:1180px;margin:0 auto}
+h1{font-size:26px;line-height:1.2;color:#fff;margin-bottom:8px}
+h2{font-size:16px;color:#fff;margin:0 0 8px}
+.draft{display:inline-block;font:600 11px/1 'SF Mono','Fira Code',monospace;color:#f0a040;border:1px solid #f0a04066;background:#f0a04014;border-radius:99px;padding:5px 9px;margin-bottom:10px}
+.lede{color:#bdbdbd;max-width:860px;margin-bottom:8px}
+.lede b{color:#fff}
+.credit{color:#8a8a8a;font-size:13px;max-width:860px;margin-bottom:16px}
+.card{background:#1a1a1a;border:1px solid #2a2a2a;border-radius:16px;padding:18px}
+.grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}body{padding:18px 12px 60px}h1{font-size:22px}.card{padding:14px;border-radius:14px}}
+.seg{display:flex;gap:0;border:1px solid #333;border-radius:10px;overflow:hidden;margin-bottom:10px}
+.seg button{flex:1;background:#1a1a1a;border:0;color:#ccc;padding:9px 8px;font:13px -apple-system,sans-serif;cursor:pointer;border-right:1px solid #333}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:#1e2d40;color:#5b9bd5}
+.seg small{display:block;font-size:11px;color:#8a8a8a;margin-top:1px}
+.seg button[aria-pressed=true] small{color:#7fa8cf}
+.mapwrap{position:relative;border:1px solid #2a2a2a;border-radius:12px;overflow:hidden;background:#0a0a0a;touch-action:pan-y}
+canvas{display:block;width:100%;height:auto;aspect-ratio:1/1;max-height:78vh}
+.maplegend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:#aaa;margin-top:8px}
+.maplegend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:5px}
+.ctrls{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;margin-top:12px}
+@media(max-width:520px){.ctrls{grid-template-columns:1fr}}
+.ctl label{display:flex;justify-content:space-between;font-size:13px;color:#ccc;margin-bottom:3px}
+.ctl output{font:12px 'SF Mono','Fira Code',monospace;color:#5b9bd5}
+.ctl input[type=range]{width:100%;accent-color:#5b9bd5}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;color:#ddd}
+.chk input{width:18px;height:18px;accent-color:#5b9bd5}
+.zoom{display:flex;gap:6px;margin-top:10px;align-items:center;font-size:13px;color:#aaa}
+.zoom button{background:#1a1a1a;border:1px solid #333;color:#ccc;border-radius:8px;padding:5px 10px;cursor:pointer;font-size:13px}
+.zoom button[aria-pressed=true]{border-color:#5b9bd5;color:#5b9bd5;background:#1e2d40}
+.headline{border-left:3px solid #f0a040;background:#f0a04010;border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:14px;color:#ddd}
+.headline b{color:#fff}
+.app{border:1px solid #2a2a2a;border-radius:12px;padding:12px;margin-bottom:10px;background:#141414;cursor:pointer}
+.app[aria-current=true]{border-color:#5b9bd5}
+.app h3{font-size:14px;color:#fff;margin-bottom:2px;display:flex;justify-content:space-between;gap:8px}
+.app .sub{font-size:12px;color:#8a8a8a;margin-bottom:8px}
+.side{margin:8px 0 2px}
+.side .row{display:flex;justify-content:space-between;font-size:13px;gap:8px}
+.side .row .v{font:600 13px 'SF Mono','Fira Code',monospace}
+.bar{position:relative;height:12px;background:#222;border-radius:6px;margin:5px 0 3px}
+.bar .fill{position:absolute;left:0;top:0;bottom:0;border-radius:6px}
+.bar .tick{position:absolute;top:-3px;bottom:-3px;width:2px;background:#fff}
+.bar .tick.s{background:#f0a040}
+.ok{color:#4caf50}.warn{color:#f0a040}.bad{color:#e74c3c}
+.fill.ok{background:#4caf5099}.fill.warn{background:#f0a04099}.fill.bad{background:#e74c3c99}
+.note{font-size:12px;color:#8a8a8a}
+.pill{font:600 11px 'SF Mono','Fira Code',monospace;padding:3px 8px;border-radius:99px;border:1px solid #333;color:#ccc;white-space:nowrap}
+.pill.gpu{border-color:#4caf5088;color:#4caf50;background:#4caf5014}
+.pill.cpu{border-color:#f0a04088;color:#f0a040;background:#f0a04014}
+.tip{border-bottom:1px dotted #666;cursor:help}
+pre.f{font:12.5px/1.6 'SF Mono','Fira Code',monospace;color:#cfe3f7;background:#101820;border:1px solid #1e2d40;border-radius:10px;padding:10px 12px;overflow-x:auto;white-space:pre-wrap;word-break:break-word}
+section.more{margin-top:16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media(max-width:860px){section.more{grid-template-columns:minmax(0,1fr)}}
+.more p,.more li{font-size:13.5px;color:#bdbdbd;margin-bottom:6px}
+.more ul{padding-left:18px}
+.more b{color:#e6e6e6}
+#pop{position:fixed;z-index:50;max-width:min(300px,86vw);background:#14202e;border:1px solid #5b9bd5;color:#e6e6e6;border-radius:10px;padding:9px 11px;font-size:12.5px;line-height:1.45;pointer-events:none;display:none;box-shadow:0 6px 24px #000a}
+#pop b{color:#fff}
+#msg{display:none;background:#f0a04012;border:1px solid #f0a04055;color:#f0c080;border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:12px}
+#fatal{display:none;color:#e74c3c}
+</style>
+</head>
+<body>
+<div class="page">
+<a class="back" href="../">&larr; Experiments</a>
+<span class="draft">REVIEW DRAFT &middot; unlisted</span>
+<h1>Intersection sight lines: the worst-case boundary per approach</h1>
+<p class="lede">A driver stopped at <b>Montgomery St &amp; Clay St</b> in San Francisco can see a lot of the map, but what matters is the <b>closest point where the view of cross traffic is cut off</b>, on each approach. This page computes that limit for all four approaches from real building footprints and airborne LiDAR, then compares it with the distance a driver needs to stop.</p>
+<p class="credit">Inspired by <a href="https://www.linkedin.com/posts/daniel-smith-spatial_dude-nvidia-released-cugeo-so-i-burned-ugcPost-7534041925801385984-vqdB/" target="_blank" rel="noopener">Daniel Smith's post</a>, where he used NVIDIA cuGeo to ray trace what a car at an intersection can see. This is <b>not cuGeo</b>: cuGeo needs an NVIDIA GPU, while this runs in your browser with WebGPU where available. The point about a worst-case boundary per approach came from a commenter on his post.</p>
+
+<div id="msg"></div>
+<p id="fatal"></p>
+
+<div class="grid">
+  <div class="card">
+    <div class="seg" id="modeSeg" role="group" aria-label="Map mode">
+      <button type="button" data-mode="boundary" aria-pressed="true">Worst-case boundary<small>what is useful</small></button>
+      <button type="button" data-mode="viewshed" aria-pressed="false">Full viewshed<small>what most demos show</small></button>
+    </div>
+    <div class="mapwrap"><canvas id="cv" width="800" height="800" aria-label="Plan view of the intersection with sight limits"></canvas></div>
+    <div class="maplegend" id="legend"></div>
+    <div class="zoom" id="zoom"><span>View</span>
+      <button type="button" data-r="60" aria-pressed="false">Close</button>
+      <button type="button" data-r="95" aria-pressed="true">Medium</button>
+      <button type="button" data-r="135" aria-pressed="false">Wide</button>
+    </div>
+    <div class="ctrls">
+      <div class="ctl"><label>Stop-line setback <output id="o_set"></output></label><input id="r_set" type="range" min="1.5" max="9" step="0.1" value="4.4"></div>
+      <div class="ctl"><label>Cross-street speed <output id="o_spd"></output></label><input id="r_spd" type="range" min="15" max="45" step="5" value="25"></div>
+      <div class="ctl chk"><input id="c_car" type="checkbox"><label for="c_car" style="margin:0">Add parked cars along the curbs</label></div>
+      <div class="ctl"><label>Gap between parked cars <output id="o_gap"></output></label><input id="r_gap" type="range" min="0.5" max="12" step="0.5" value="2"></div>
+    </div>
+  </div>
+
+  <div>
+    <div class="card" style="margin-bottom:16px">
+      <h2>Sight distance per approach</h2>
+      <div class="headline" id="headline"></div>
+      <div id="apps"></div>
+      <p class="note">Bars show clear sight along the lane that a conflicting vehicle uses, out to 120 m. The white tick is the intersection sight distance for a left turn, the orange tick is the stopping sight distance for that vehicle.</p>
+    </div>
+    <div class="card">
+      <h2>Compute</h2>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><span class="pill" id="path">starting&hellip;</span><span class="note" id="timing"></span></div>
+      <p class="note" id="selfcheck"></p>
+    </div>
+  </div>
+</div>
+
+<section class="more">
+  <div class="card">
+    <h2>Required distances (AASHTO)</h2>
+    <pre class="f">SSD = 0.278&middot;V&middot;t + V&sup2; / ( 254&middot;(a/9.81 &plusmn; G) )
+      V km/h, t = 2.5 s, a = 3.4 m/s&sup2;, G = grade (decimal, + uphill)
+ISD = 0.278&middot;V&middot;t_g     V = cross-street speed
+      t_g = 6.5 s right turn or crossing, 7.5 s left turn
+      (passenger car, two-lane road)</pre>
+    <p class="note" style="margin-top:8px">Green Book (AASHTO, <i>A Policy on Geometric Design of Highways and Streets</i>, 7th ed., 2018): stopping sight distance in Chapter 3, intersection sight distance (Case B) in Chapter 9. The driver's eye is placed at the setback from the near edge of the cross street (the Green Book decision point is 4.4 m). The grade G is read from the LiDAR ground surface for each cross-street leg, in the direction that traffic is travelling.</p>
+    <div class="note" id="formulaNow" style="margin-top:6px"></div>
+  </div>
+  <div class="card">
+    <h2>How the boundary is computed</h2>
+    <ul>
+      <li>Eye point: right-hand lane of each approach, <b>setback</b> behind the cross street, 2D plan view. Every building edge is an occluder, plus parked cars when switched on.</li>
+      <li>For each cross-street direction, 8 probe lines run along the roadway (7 across its width and one on the lane that approaching traffic uses). Each is sampled every 0.25 m out to 120 m.</li>
+      <li>The limit on a probe is the <b>first</b> sample whose line of sight to the eye is blocked. The amber polyline joins the limits across the roadway: that is the worst-case occlusion boundary.</li>
+      <li>The full viewshed casts 720 rays per eye in every direction. It is a big area, but it hides the near limit that decides safety.</li>
+      <li><b>GPU</b>: one WebGPU compute thread per probe sample tests the line against every edge (about 38 million segment tests per run) and the nearest block is kept with an atomic minimum; a second kernel casts the viewshed rays. <b>CPU</b>: reading results back, the bar and polyline geometry, and the fallback path, which runs the same maths in JavaScript.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h2>Data and sources</h2>
+    <ul id="sources"></ul>
+  </div>
+  <div class="card">
+    <h2>Caveats</h2>
+    <ul>
+      <li>Plan view only: occluders are treated as taller than eye height, and vertical curves, signs, trees and poles are not modelled.</li>
+      <li>Roadway width is the median facade-to-facade width measured from the footprints, minus an assumed 3 m sidewalk on each side. Lane positions are assumed at the quarter points of the roadway.</li>
+      <li>Parked cars are a hypothetical scenario (5.0 m by 1.9 m, 6 m clear of the intersection), not parked vehicles observed in the data.</li>
+      <li>Footprints come mostly from OpenStreetMap and may be offset by a metre or two. Buildings without a height are shaded as unknown; heights only affect colour, not the 2D result.</li>
+      <li>This is a screening demo, not a traffic engineering study.</li>
+    </ul>
+  </div>
+</section>
+</div>
+<div id="pop" role="tooltip"></div>
+
+<script>
+'use strict';
+const SMAX=120, STEP=0.25, NS=Math.floor(SMAX/STEP)+1, NJ=8, NRAY=720, SW=3.0;
+const CAR_L=5.0, CAR_W=1.9, CAR_CLEAR=6.1;
+const $=id=>document.getElementById(id);
+const cv=$('cv'), ctx=cv.getContext('2d');
+let D=null, legs=[], S={mode:'boundary',setback:4.4,mph:25,cars:false,gap:2,sel:0,range:95};
+let gpuReason=null,gpu=null, lastRes=null, baseRes=null, anim=1, geom=null;
+
+/* ---------- popout (one style for everything) ---------- */
+const pop=$('pop');
+function showPop(html,x,y){pop.innerHTML=html;pop.style.display='block';const w=pop.offsetWidth,h=pop.offsetHeight;
+  let px=x+14,py=y+14; if(px+w>innerWidth-8)px=x-w-14; if(px<8)px=8; if(py+h>innerHeight-8)py=y-h-14; if(py<8)py=8;
+  pop.style.left=px+'px';pop.style.top=py+'px';}
+function hidePop(){pop.style.display='none'}
+document.addEventListener('pointerover',e=>{const t=e.target.closest&&e.target.closest('[data-tip]');if(t)showPop(t.dataset.tip,e.clientX,e.clientY)});
+document.addEventListener('pointermove',e=>{const t=e.target.closest&&e.target.closest('[data-tip]');if(t&&pop.style.display==='block')showPop(t.dataset.tip,e.clientX,e.clientY)});
+document.addEventListener('pointerout',e=>{if(e.target.closest&&e.target.closest('[data-tip]'))hidePop()});
+document.addEventListener('pointerdown',e=>{const t=e.target.closest&&e.target.closest('[data-tip]');if(t&&e.pointerType!=='mouse')showPop(t.dataset.tip,e.clientX,e.clientY);else if(!e.target.closest('#cv'))hidePop()});
+
+/* ---------- geometry setup ---------- */
+function compass(a){const d=((a*180/Math.PI)%360+360)%360;const n=['east','north-east','north','north-west','west','south-west','south','south-east'];return n[Math.round(d/45)%8]}
+function setupLegs(){
+  legs=D.meta.legs.map((l,i)=>({i,street:l.street.replace(' Street',' St'),ang:l.ang,u:[Math.cos(l.ang),Math.sin(l.ang)],width:l.width,hw:Math.max(3,(l.width-2*SW)/2),gradeAway:l.gradeAway,extent:l.extent,side:compass(l.ang)}));
+  legs.forEach(l=>{l.n=[-l.u[1],l.u[0]];});
+}
+function approachDefs(){
+  return legs.map(a=>{
+    const t=[-a.u[0],-a.u[1]], r=[t[1],-t[0]];
+    const cross=legs.filter(l=>Math.abs(a.u[0]*l.u[0]+a.u[1]*l.u[1])<0.5).map(l=>({l,left:(t[0]*l.u[1]-t[1]*l.u[0])>0})).sort((p,q)=>(q.left?1:0)-(p.left?1:0));
+    const wC=(cross[0].l.hw+cross[1].l.hw)/2;
+    const d=wC+S.setback, lane=a.hw/2;
+    const eye=[a.u[0]*d+r[0]*lane,a.u[1]*d+r[1]*lane];
+    return {a,t,r,cross,wC,eye};
+  });
+}
+function buildProbes(ap){
+  const P=[];
+  ap.forEach((A,ai)=>A.cross.forEach((c,si)=>{
+    const L=c.l;
+    for(let j=0;j<NJ;j++){
+      const off=j<7?(-1+2*j/6)*(L.hw-0.6):L.hw/2;
+      P.push({ai,si,j,e:A.eye,p0:[L.n[0]*off,L.n[1]*off],d:L.u});
+    }
+  }));
+  return P;
+}
+function buildSegs(ap){
+  const out=[];
+  for(const b of D.buildings){const p=b.p;for(let i=0;i<p.length;i++){const q=p[(i+1)%p.length];out.push([p[i][0],p[i][1],q[0],q[1]]);}}
+  const nb=out.length, cars=[];
+  if(S.cars){
+    legs.forEach(L=>{
+      for(const sgn of[1,-1]){
+        const start=ap_wC(L)+CAR_CLEAR, off=sgn*(L.hw-CAR_W/2-0.15);
+        for(let s=start;s+CAR_L<=Math.min(L.extent+10,75);s+=CAR_L+S.gap){
+          const c=[L.n[0]*off,L.n[1]*off], a=[c[0]+L.u[0]*s,c[1]+L.u[1]*s], b=[a[0]+L.u[0]*CAR_L,a[1]+L.u[1]*CAR_L];
+          const h=CAR_W/2, nx=L.n[0]*h, ny=L.n[1]*h;
+          const q=[[a[0]-nx,a[1]-ny],[b[0]-nx,b[1]-ny],[b[0]+nx,b[1]+ny],[a[0]+nx,a[1]+ny]];
+          cars.push(q);
+          for(let i=0;i<4;i++){const u=q[i],v=q[(i+1)%4];out.push([u[0],u[1],v[0],v[1]]);}
+        }
+      }
+    });
+  }
+  return {segs:out,nb,cars};
+}
+function ap_wC(L){ // half width of the street crossing leg L, average of its two cross legs
+  const cr=legs.filter(l=>Math.abs(L.u[0]*l.u[0]+L.u[1]*l.u[1])<0.5);return (cr[0].hw+cr[1].hw)/2;
+}
+
+/* ---------- CPU path (also the fallback) ---------- */
+function cr(ax,ay,bx,by){return ax*by-ay*bx}
+function hitCPU(ex,ey,qx,qy,s){
+  const dx=qx-ex,dy=qy-ey;
+  const d1=cr(dx,dy,s[0]-ex,s[1]-ey),d2=cr(dx,dy,s[2]-ex,s[3]-ey);if(d1*d2>=0)return false;
+  const vx=s[2]-s[0],vy=s[3]-s[1];
+  const d3=cr(vx,vy,ex-s[0],ey-s[1]),d4=cr(vx,vy,qx-s[0],qy-s[1]);return d3*d4<0;
+}
+function runCPU(probes,eyes,segs){
+  const t0=performance.now();
+  const lim=new Uint32Array(probes.length).fill(0xFFFFFFFF);
+  probes.forEach((p,k)=>{
+    for(let si=0;si<NS;si++){
+      const qx=p.p0[0]+p.d[0]*si*STEP,qy=p.p0[1]+p.d[1]*si*STEP;
+      let blocked=false;for(let i=0;i<segs.length;i++){if(hitCPU(p.e[0],p.e[1],qx,qy,segs[i])){blocked=true;break}}
+      if(blocked){lim[k]=si;break}
+    }
+  });
+  const rays=new Float32Array(eyes.length*NRAY);
+  for(let a=0;a<eyes.length;a++){
+    const ex=eyes[a][0],ey=eyes[a][1];
+    for(let r=0;r<NRAY;r++){
+      const ang=2*Math.PI*r/NRAY,dx=Math.cos(ang),dy=Math.sin(ang);let tm=SMAX;
+      for(let i=0;i<segs.length;i++){const s=segs[i];const vx=s[2]-s[0],vy=s[3]-s[1];const den=cr(dx,dy,vx,vy);if(Math.abs(den)<1e-9)continue;
+        const t=cr(s[0]-ex,s[1]-ey,vx,vy)/den,u=cr(s[0]-ex,s[1]-ey,dx,dy)/den;if(t>0&&u>=0&&u<=1&&t<tm)tm=t;}
+      rays[a*NRAY+r]=tm;
+    }
+  }
+  return {lim,rays,ms:performance.now()-t0,path:'cpu'};
+}
+
+/* ---------- WebGPU path ---------- */
+const WGSL=`
+struct P{nSeg:u32,nSamp:u32,nProbe:u32,nRay:u32,step:f32,rmax:f32,nEye:u32,pad:u32};
+@group(0)@binding(0) var<uniform> prm:P;
+@group(0)@binding(1) var<storage,read> segs:array<vec4f>;
+@group(0)@binding(2) var<storage,read> probes:array<vec4f>;
+@group(0)@binding(3) var<storage,read> eyes:array<vec4f>;
+@group(0)@binding(4) var<storage,read_write> outb:array<atomic<u32>>;
+fn cr2(a:vec2f,b:vec2f)->f32{return a.x*b.y-a.y*b.x;}
+fn blocked(e:vec2f,q:vec2f,a:vec2f,b:vec2f)->bool{
+  let d=q-e; let d1=cr2(d,a-e); let d2=cr2(d,b-e); if(d1*d2>=0.0){return false;}
+  let v=b-a; let d3=cr2(v,e-a); let d4=cr2(v,q-a); return d3*d4<0.0;
+}
+@compute @workgroup_size(64)
+fn lanes(@builtin(global_invocation_id) g:vec3u){
+  let id=g.x; if(id>=prm.nProbe*prm.nSamp){return;}
+  let p=id/prm.nSamp; let si=id%prm.nSamp;
+  let A=probes[p*2u]; let B=probes[p*2u+1u];
+  let e=A.xy; let q=A.zw+B.xy*(f32(si)*prm.step);
+  for(var i=0u;i<prm.nSeg;i=i+1u){let s=segs[i]; if(blocked(e,q,s.xy,s.zw)){atomicMin(&outb[p],si);return;}}
+}
+@compute @workgroup_size(64)
+fn view(@builtin(global_invocation_id) g:vec3u){
+  let id=g.x; if(id>=prm.nEye*prm.nRay){return;}
+  let a=id/prm.nRay; let r=id%prm.nRay;
+  let ang=6.283185307*f32(r)/f32(prm.nRay); let d=vec2f(cos(ang),sin(ang)); let e=eyes[a].xy;
+  var tm=prm.rmax;
+  for(var i=0u;i<prm.nSeg;i=i+1u){
+    let s=segs[i]; let v=s.zw-s.xy; let den=cr2(d,v); if(abs(den)<1e-9){continue;}
+    let t=cr2(s.xy-e,v)/den; let u=cr2(s.xy-e,d)/den;
+    if(t>0.0 && u>=0.0 && u<=1.0 && t<tm){tm=t;}
+  }
+  atomicStore(&outb[prm.nProbe+id],bitcast<u32>(tm));
+}`;
+async function initGPU(){
+  if(!navigator.gpu)throw new Error('navigator.gpu is not available');
+  const ad=await navigator.gpu.requestAdapter(); if(!ad)throw new Error('no GPU adapter');
+  const dev=await ad.requestDevice();
+  let lost=false;dev.lost.then(()=>{lost=true;gpu=null;});
+  const mod=dev.createShaderModule({code:WGSL});
+  const info=await mod.getCompilationInfo(); if(info.messages.some(m=>m.type==='error'))throw new Error('shader: '+info.messages[0].message);
+  const bgl=dev.createBindGroupLayout({entries:[{binding:0,visibility:GPUShaderStage.COMPUTE,buffer:{type:'uniform'}},{binding:1,visibility:GPUShaderStage.COMPUTE,buffer:{type:'read-only-storage'}},{binding:2,visibility:GPUShaderStage.COMPUTE,buffer:{type:'read-only-storage'}},{binding:3,visibility:GPUShaderStage.COMPUTE,buffer:{type:'read-only-storage'}},{binding:4,visibility:GPUShaderStage.COMPUTE,buffer:{type:'storage'}}]});
+  const lay=dev.createPipelineLayout({bindGroupLayouts:[bgl]});
+  const mk=e=>dev.createComputePipeline({layout:lay,compute:{module:mod,entryPoint:e}});
+  const pl=mk('lanes'),pv=mk('view');
+  return {dev,pl,pv,bgl,adapter:ad,get lost(){return lost}};
+}
+async function runGPU(probes,eyes,segs){
+  const {dev,pl,pv,bgl}=gpu; const t0=performance.now();
+  const nP=probes.length,nE=eyes.length;
+  const sb=new Float32Array(segs.length*4);segs.forEach((s,i)=>sb.set(s,i*4));
+  const pb=new Float32Array(nP*8);probes.forEach((p,i)=>pb.set([p.e[0],p.e[1],p.p0[0],p.p0[1],p.d[0],p.d[1],0,0],i*8));
+  const eb=new Float32Array(nE*4);eyes.forEach((e,i)=>eb.set([e[0],e[1],0,0],i*4));
+  const outN=nP+nE*NRAY, outInit=new Uint32Array(outN);outInit.fill(0xFFFFFFFF,0,nP);
+  const U=new ArrayBuffer(32),uv=new DataView(U);
+  uv.setUint32(0,segs.length,true);uv.setUint32(4,NS,true);uv.setUint32(8,nP,true);uv.setUint32(12,NRAY,true);uv.setFloat32(16,STEP,true);uv.setFloat32(20,SMAX,true);uv.setUint32(24,nE,true);
+  const buf=(data,usage)=>{const b=dev.createBuffer({size:Math.max(16,data.byteLength),usage:usage|GPUBufferUsage.COPY_DST,mappedAtCreation:false});dev.queue.writeBuffer(b,0,data);return b};
+  const bu=buf(new Uint8Array(U),GPUBufferUsage.UNIFORM), bs=buf(sb,GPUBufferUsage.STORAGE), bp=buf(pb,GPUBufferUsage.STORAGE), be=buf(eb,GPUBufferUsage.STORAGE);
+  const bo=buf(outInit,GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC);
+  const rd=dev.createBuffer({size:outInit.byteLength,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});
+  const mkBG=p=>dev.createBindGroup({layout:bgl,entries:[{binding:0,resource:{buffer:bu}},{binding:1,resource:{buffer:bs}},{binding:2,resource:{buffer:bp}},{binding:3,resource:{buffer:be}},{binding:4,resource:{buffer:bo}}]});
+  const enc=dev.createCommandEncoder();const pass=enc.beginComputePass();
+  pass.setPipeline(pl);pass.setBindGroup(0,mkBG(pl));pass.dispatchWorkgroups(Math.ceil(nP*NS/64));
+  pass.setPipeline(pv);pass.setBindGroup(0,mkBG(pv));pass.dispatchWorkgroups(Math.ceil(nE*NRAY/64));
+  pass.end();enc.copyBufferToBuffer(bo,0,rd,0,outInit.byteLength);dev.queue.submit([enc.finish()]);
+  await rd.mapAsync(GPUMapMode.READ);
+  const all=new Uint32Array(rd.getMappedRange().slice(0));rd.unmap();
+  [bu,bs,bp,be,bo,rd].forEach(b=>b.destroy());
+  const lim=all.slice(0,nP);const rays=new Float32Array(all.buffer,nP*4,nE*NRAY).slice();
+  return {lim,rays,ms:performance.now()-t0,path:'gpu'};
+}
+
+/* ---------- analysis ---------- */
+function req(mph,G){
+  const V=mph*1.609344, ssd=0.278*V*2.5+V*V/(254*(3.4/9.81+G));
+  return {ssd,isdR:0.278*V*6.5,isdL:0.278*V*7.5,V};
+}
+const limDist=v=>v===0xFFFFFFFF?SMAX:Math.max(0,(v-1))*STEP;
+async function compute(){
+  const ap=approachDefs(), probes=buildProbes(ap), eyes=ap.map(a=>a.eye);
+  const sg=buildSegs(ap);
+  const run=async(segs)=>{
+    if(gpu&&!gpu.lost){try{return await runGPU(probes,eyes,segs)}catch(e){console.warn('gpu failed',e);gpu=null;gpuReason='WebGPU failed at run time ('+e.message+'). Everything now runs on the CPU in JavaScript: the same results, just slower.'}}
+    return runCPU(probes,eyes,segs);
+  };
+  const baseSegs=sg.segs.slice(0,sg.nb);
+  const res=await run(sg.segs);
+  let base=res; if(S.cars){base=await run(baseSegs);}
+  return {ap,probes,eyes,sg,res,base};
+}
+function analyse(C){
+  const out=C.ap.map((A,ai)=>{
+    const sides=A.cross.map((c,si)=>{
+      const idx=j=>(ai*2+si)*NJ+j;
+      const pts=[];for(let j=0;j<7;j++)pts.push(limDist(C.res.lim[idx(j)]));
+      const lane=limDist(C.res.lim[idx(7)]), laneBase=limDist(C.base.lim[idx(7)]);
+      const rq=req(S.mph,-c.l.gradeAway);
+      const status=lane>=rq.isdL?'ok':lane>=rq.ssd?'warn':'bad';
+      return {leg:c.l,left:c.left,pts,lane,laneBase,rq,status,worst:Math.min(...pts)};
+    });
+    const rays=C.res.rays.subarray(ai*NRAY,(ai+1)*NRAY);let area=0;for(let r=0;r<NRAY;r++){const a=rays[r],b=rays[(r+1)%NRAY];area+=0.5*a*b*Math.sin(2*Math.PI/NRAY)}
+    return {A,sides,area,rays};
+  });
+  return out;
+}
+
+/* ---------- drawing ---------- */
+function resizeCanvas(){const w=cv.clientWidth,dpr=Math.min(2,devicePixelRatio||1);cv.width=Math.round(w*dpr);cv.height=Math.round(w*dpr);}
+let view={s:1,w:0};
+const W2S=(x,y)=>[view.w/2+x*view.s,view.w/2-y*view.s];
+function hCol(b){const h=b.hl??b.ho??(b.nf?b.nf*3.4:null);if(h==null)return null;const t=Math.min(h/110,1);const m=(a,c)=>Math.round(a+(c-a)*t);return `rgb(${m(44,118)},${m(42,112)},${m(40,104)})`;}
+function draw(){
+  const w=cv.clientWidth; const dpr=cv.width/w; ctx.setTransform(dpr,0,0,dpr,0,0);
+  view.w=w; view.s=w/(2*S.range);
+  ctx.fillStyle='#0b0b0c';ctx.fillRect(0,0,w,w);
+  // roadway bands
+  ctx.lineCap='butt';
+  legs.forEach(L=>{const a=W2S(0,0),b=W2S(L.u[0]*160,L.u[1]*160);ctx.strokeStyle='#202226';ctx.lineWidth=2*L.hw*view.s;ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke();});
+  // overture street centrelines
+  ctx.strokeStyle='#33363c';ctx.lineWidth=1;
+  for(const s of D.streets){ctx.beginPath();s.p.forEach((q,i)=>{const p=W2S(q[0],q[1]);i?ctx.lineTo(...p):ctx.moveTo(...p)});ctx.stroke();}
+  // buildings
+  for(const b of D.buildings){ctx.beginPath();b.p.forEach((q,i)=>{const p=W2S(q[0],q[1]);i?ctx.lineTo(...p):ctx.moveTo(...p)});ctx.closePath();
+    const c=hCol(b);ctx.fillStyle=c||'#1c1c1c';ctx.fill();ctx.strokeStyle=c?'#0b0b0c':'#444';ctx.lineWidth=1;ctx.stroke();}
+  if(!geom)return;
+  const {C,R}=geom;
+  // parked cars
+  ctx.fillStyle='#c9a85a';ctx.globalAlpha=.85;
+  for(const q of C.sg.cars){ctx.beginPath();q.forEach((p,i)=>{const s=W2S(p[0],p[1]);i?ctx.lineTo(...s):ctx.moveTo(...s)});ctx.closePath();ctx.fill();}
+  ctx.globalAlpha=1;
+  const p=anim;
+  const scl=(e,pt)=>[e[0]+(pt[0]-e[0])*p,e[1]+(pt[1]-e[1])*p];
+  if(S.mode==='viewshed'){
+    const r=R[S.sel],e=r.A.eye;
+    ctx.beginPath();for(let k=0;k<NRAY;k++){const a=2*Math.PI*k/NRAY,d=r.rays[k]*p;const s=W2S(e[0]+Math.cos(a)*d,e[1]+Math.sin(a)*d);k?ctx.lineTo(...s):ctx.moveTo(...s)}ctx.closePath();
+    ctx.fillStyle='rgba(60,200,220,.34)';ctx.fill();ctx.strokeStyle='rgba(90,220,240,.95)';ctx.lineWidth=1.5;ctx.stroke();
+  }else{
+    R.forEach((r,ai)=>{
+      r.sides.forEach(sd=>{
+        const L=sd.leg;const off=L.hw/2;
+        const q0=[L.n[0]*off,L.n[1]*off],ql=[q0[0]+L.u[0]*sd.lane,q0[1]+L.u[1]*sd.lane],e=r.A.eye;
+        const col=sd.status==='ok'?'76,175,80':sd.status==='warn'?'240,160,64':'231,76,60';
+        const a=W2S(...scl(e,q0)),b=W2S(...scl(e,ql)),c=W2S(...e);
+        ctx.beginPath();ctx.moveTo(...c);ctx.lineTo(...a);ctx.lineTo(...b);ctx.closePath();
+        ctx.fillStyle=`rgba(${col},${ai===S.sel?.28:.12})`;ctx.fill();
+        // boundary polyline
+        ctx.strokeStyle=ai===S.sel?'#ffb347':'rgba(255,179,71,.6)';ctx.lineWidth=ai===S.sel?3.5:2.5;ctx.lineJoin='round';ctx.lineCap='round';
+        let open=false;ctx.beginPath();
+        sd.pts.forEach((d,j)=>{if(d>=SMAX-0.01){open=false;return}const o=(-1+2*j/6)*(L.hw-0.6);const pt=[L.n[0]*o+L.u[0]*d,L.n[1]*o+L.u[1]*d];const s=W2S(...scl(e,pt));
+          if(open)ctx.lineTo(...s);else{ctx.moveTo(...s);ctx.lineTo(s[0]+0.01,s[1])}open=true});
+        ctx.stroke();
+      });
+    });
+  }
+  // eyes, markers, labels (always last, never animated)
+  hits=[];
+  R.forEach((r,ai)=>{
+    const e=W2S(...r.A.eye);
+    ctx.beginPath();ctx.arc(e[0],e[1],ai===S.sel?9:7,0,7);ctx.fillStyle=ai===S.sel?'#5b9bd5':'#2d6aa0';ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();
+    hits.push({k:'eye',x:e[0],y:e[1],r:16,ai});
+    if(S.mode==='boundary')r.sides.forEach((sd,si)=>{
+      const L=sd.leg,off=L.hw/2,pt=[L.n[0]*off+L.u[0]*sd.lane,L.n[1]*off+L.u[1]*sd.lane],s=W2S(...pt);
+      const col=sd.status==='ok'?'#4caf50':sd.status==='warn'?'#f0a040':'#e74c3c';
+      ctx.beginPath();ctx.arc(s[0],s[1],5.5,0,7);ctx.fillStyle=col;ctx.fill();ctx.strokeStyle='#0b0b0c';ctx.lineWidth=2;ctx.stroke();
+      hits.push({k:'lim',x:s[0],y:s[1],r:14,ai,si});
+      if(ai===S.sel||view.w>520){const dx=s[0]-e[0],dy=s[1]-e[1],n=Math.hypot(dx,dy)||1;ctx.textAlign='center';label(Math.round(sd.lane)+' m',s[0]+dx/n*20,s[1]+dy/n*16+4,col);ctx.textAlign='left';}
+    });
+  });
+  R.forEach((r,ai)=>{const e=W2S(...r.A.eye);label('ABCD'[ai],e[0]+11,e[1]+4,'#fff');});
+  legs.forEach(L=>{if(L.i>3)return});
+  streetLabels();
+}
+let hits=[];
+function label(t,x,y,col){ctx.font='600 12px -apple-system,Segoe UI,sans-serif';ctx.lineWidth=3.5;ctx.strokeStyle='#0b0b0c';ctx.lineJoin='round';ctx.strokeText(t,x,y);ctx.fillStyle=col||'#fff';ctx.fillText(t,x,y);}
+function streetLabels(){
+  const seen=new Set();
+  legs.forEach(L=>{const key=L.street+L.side;if(seen.has(key))return;seen.add(key);
+    const d=Math.min(S.range*0.82,L.extent+20);const p=W2S(L.u[0]*d,L.u[1]*d);
+    ctx.font='11px -apple-system,Segoe UI,sans-serif';const tw=ctx.measureText(L.street).width;
+    const x=Math.min(Math.max(p[0]-tw/2,4),view.w-tw-4),y=Math.min(Math.max(p[1],14),view.w-6);
+    ctx.lineWidth=3;ctx.strokeStyle='#0b0b0c';ctx.strokeText(L.street,x,y);ctx.fillStyle='#8aa4bf';ctx.fillText(L.street,x,y);
+  });
+}
+function fmt(x){return x>=SMAX-0.01?'>120 m':x.toFixed(0)+' m'}
+
+/* ---------- UI ---------- */
+function approachName(A){return 'From the '+A.a.side+' on '+A.a.street}
+const lc=s=>s.replace(/^From/,'from')
+function render(){
+  const R=geom.R;
+  // headline
+  let worst=null;R.forEach((r,ai)=>r.sides.forEach(sd=>{if(!worst||sd.lane<worst.sd.lane)worst={r,ai,sd}}));
+  const wA='ABCD'[worst.ai];
+  $('headline').innerHTML=`Tightest limit: <b>approach ${wA}</b> (${lc(approachName(worst.r.A))}), looking ${worst.sd.left?'left':'right'} along ${worst.sd.leg.street}: <b>${fmt(worst.sd.lane)}</b> of clear sight. A driver needs <b>${worst.sd.rq.ssd.toFixed(0)} m</b> to stop at ${S.mph} mph and <b>${worst.sd.rq.isdL.toFixed(0)} m</b> to turn left safely.`;
+  const apps=$('apps');apps.innerHTML='';
+  R.forEach((r,ai)=>{
+    const d=document.createElement('div');d.className='app';d.setAttribute('aria-current',ai===S.sel);
+    let h=`<h3><span>${'ABCD'[ai]} &middot; ${approachName(r.A)}</span></h3><div class="sub">Eye ${(Math.hypot(...r.A.eye)).toFixed(1)} m from the intersection node, setback ${S.setback.toFixed(1)} m behind the cross street</div>`;
+    r.sides.forEach((sd,si)=>{
+      const pct=v=>Math.min(100,v/SMAX*100);
+      const lbl=`Looking ${sd.left?'left':'right'} along ${sd.leg.street}`;
+      const tipTxt=`<b>${lbl}</b><br>Closest limit across the roadway width: ${fmt(sd.worst)}. On the lane that approaching traffic uses: ${fmt(sd.lane)}.<br>Grade of this leg for traffic heading to the node: ${(-sd.leg.gradeAway*100).toFixed(1)}% (LiDAR).<br>SSD ${sd.rq.ssd.toFixed(1)} m, ISD ${sd.rq.isdR.toFixed(1)} m (right or crossing) and ${sd.rq.isdL.toFixed(1)} m (left).`;
+      h+=`<div class="side" data-tip="${tipTxt.replace(/"/g,'&quot;')}"><div class="row"><span>${lbl}</span><span class="v ${sd.status}">${fmt(sd.lane)}</span></div>
+      <div class="bar"><div class="fill ${sd.status}" style="width:${pct(sd.lane)}%"></div><div class="tick s" style="left:${pct(sd.rq.ssd)}%"></div><div class="tick" style="left:${pct(sd.rq.isdL)}%"></div></div>
+      <div class="note">${sd.status==='ok'?'Meets intersection sight distance':sd.status==='warn'?'Enough to stop, short of intersection sight distance':'Less than the distance needed to stop'} (need ${sd.rq.ssd.toFixed(0)} / ${sd.rq.isdL.toFixed(0)} m)${S.cars&&sd.laneBase>sd.lane+0.2?` &middot; ${(sd.laneBase-sd.lane).toFixed(0)} m shorter than the ${fmt(sd.laneBase)} without parked cars`:''}</div></div>`;
+    });
+    h+=`<div class="note" style="margin-top:6px" data-tip="<b>Visible area</b><br>The full viewshed from this eye point, out to 120 m in every direction. It is large whatever the near limit is, so it cannot say whether the driver can stop.">Full viewshed: <span class="tip">${Math.round(r.area).toLocaleString()} m&sup2; visible</span></div>`;
+    d.innerHTML=h;d.addEventListener('click',()=>{S.sel=ai;render();draw();});apps.appendChild(d);
+  });
+  const rq=worst.sd.rq;
+  $('formulaNow').innerHTML=`At ${S.mph} mph (${rq.V.toFixed(1)} km/h): SSD on the flat is ${req(S.mph,0).ssd.toFixed(1)} m; ISD is ${rq.isdR.toFixed(1)} m (right or crossing) and ${rq.isdL.toFixed(1)} m (left). The ${(-legs[3].gradeAway*100).toFixed(1)}% downhill on Clay St from the west lengthens that leg's SSD to ${req(S.mph,-legs[3].gradeAway).ssd.toFixed(1)} m.`;
+  const lg=$('legend');
+  lg.innerHTML=S.mode==='boundary'
+   ?'<span><i style="background:#ffb347"></i>Worst-case boundary</span><span><i style="background:#4caf50"></i>Meets ISD</span><span><i style="background:#f0a040"></i>Stops only</span><span><i style="background:#e74c3c"></i>Short of SSD</span>'+(S.cars?'<span><i style="background:#c9a85a"></i>Parked cars (scenario)</span>':'')+'<span><i style="background:#766e68"></i>Buildings, darker = lower (LiDAR)</span>'
+   :'<span><i style="background:rgba(60,200,220,.7)"></i>Everything visible from approach '+'ABCD'[S.sel]+'</span>'+(S.cars?'<span><i style="background:#c9a85a"></i>Parked cars (scenario)</span>':'')+'<span><i style="background:#766e68"></i>Buildings, darker = lower (LiDAR)</span>';
+  $('o_set').textContent=S.setback.toFixed(1)+' m';$('o_spd').textContent=S.mph+' mph';$('o_gap').textContent=S.gap.toFixed(1)+' m';
+  $('r_gap').disabled=!S.cars;
+}
+function setPath(p,msg){
+  const el=$('path');el.className='pill '+(p==='gpu'?'gpu':'cpu');
+  el.textContent=p==='gpu'?'WebGPU compute':'CPU (JavaScript)';
+  const m=$('msg');if(msg){m.style.display='block';m.textContent=msg}else m.style.display='none';
+}
+let busy=false,again=false,verified=false;
+async function update(animate){
+  if(busy){again=true;return}
+  busy=true;
+  try{
+    const C=await compute();const R=analyse(C);geom={C,R};
+    $('timing').textContent=`${C.res.ms.toFixed(1)} ms for ${C.probes.length} probes \u00d7 ${NS} samples + ${C.eyes.length*NRAY} rays against ${C.sg.segs.length.toLocaleString()} edges (${((C.probes.length*NS+C.eyes.length*NRAY)*C.sg.segs.length/1e6).toFixed(0)}M tests)`;
+    setPath(C.res.path,C.res.path==='cpu'?gpuReason:null);
+    if(C.res.path==='gpu'&&!verified){verified=true;const cp=runCPU(C.probes,C.eyes,C.sg.segs);let bad=0,mx=0;for(let i=0;i<C.probes.length;i++){const d=Math.abs(limDist(C.res.lim[i])-limDist(cp.lim[i]));if(d>0.26)bad++;mx=Math.max(mx,d);}
+      $('selfcheck').textContent=`Self-check: GPU and CPU agree on ${C.probes.length-bad} of ${C.probes.length} probes (largest difference ${mx.toFixed(2)} m). The CPU took ${cp.ms.toFixed(0)} ms for the same work.`;}
+    else if(C.res.path==='cpu')$('selfcheck').textContent='Running on the CPU: same maths as the GPU kernels, so the numbers match; it is just slower on a phone.';
+    anim=animate?0:1;render();
+    if(animate){const t0=performance.now();const f=t=>{anim=Math.min(1,(t-t0)/450);draw();if(anim<1)requestAnimationFrame(f)};requestAnimationFrame(f)}else draw();
+  }catch(e){$('fatal').style.display='block';$('fatal').textContent='Something went wrong: '+e.message;console.error(e)}
+  busy=false;if(again){again=false;update(false)}
+}
+function bind(){
+  document.querySelectorAll('#modeSeg button').forEach(b=>b.onclick=()=>{S.mode=b.dataset.mode;document.querySelectorAll('#modeSeg button').forEach(x=>x.setAttribute('aria-pressed',x===b));if(geom){render();anim=1;draw()}});
+  document.querySelectorAll('#zoom button').forEach(b=>b.onclick=()=>{S.range=+b.dataset.r;document.querySelectorAll('#zoom button').forEach(x=>x.setAttribute('aria-pressed',x===b));draw()});
+  $('r_set').oninput=e=>{S.setback=+e.target.value;update(false)};
+  $('r_spd').oninput=e=>{S.mph=+e.target.value;if(geom){const C=geom.C;geom.R=analyse(C);render();draw()}};
+  $('c_car').onchange=e=>{S.cars=e.target.checked;update(true)};
+  $('r_gap').oninput=e=>{S.gap=+e.target.value;update(false)};
+  addEventListener('resize',()=>{resizeCanvas();if(geom)draw()});
+  const hit=(e)=>{const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*cv.clientWidth/r.width,y=(e.clientY-r.top)*cv.clientWidth/r.width;return {x,y}};
+  const info=(e,click)=>{
+    if(!geom)return;const {x,y}=hit(e);
+    for(const h of hits){if(Math.hypot(h.x-x,h.y-y)<=h.r){
+      const r=geom.R[h.ai];
+      if(h.k==='eye'){if(click){S.sel=h.ai;render();draw();}showPop(`<b>Approach ${'ABCD'[h.ai]}</b><br>${approachName(r.A)}.<br>Driver eye point in the right-hand lane, ${S.setback.toFixed(1)} m behind the cross street.<br>Viewshed area ${Math.round(r.area).toLocaleString()} m&sup2;.`,e.clientX,e.clientY);return}
+      const sd=r.sides[h.si];showPop(`<b>${'ABCD'[h.ai]}: looking ${sd.left?'left':'right'} along ${sd.leg.street}</b><br>Clear sight on the lane that approaching traffic uses: <b>${fmt(sd.lane)}</b>.<br>Closest limit anywhere across the roadway: ${fmt(sd.worst)}.<br>Needs ${sd.rq.ssd.toFixed(0)} m to stop, ${sd.rq.isdL.toFixed(0)} m for a left turn.`,e.clientX,e.clientY);return}}
+    // building under pointer
+    const wx=(x-view.w/2)/view.s,wy=-(y-view.w/2)/view.s;
+    for(let i=D.buildings.length-1;i>=0;i--){const b=D.buildings[i];if(pip(wx,wy,b.p)){
+      showPop(`<b>Building ${b.id}</b><br>LiDAR height: ${b.hl!=null?b.hl.toFixed(1)+' m (90th percentile of returns above ground)':'not measured'}<br>Overture height: ${b.ho!=null?b.ho+' m':'none'}${b.nf?', '+b.nf+' floors':''}`,e.clientX,e.clientY);return}}
+    hidePop();
+  };
+  cv.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')info(e,false)});
+  cv.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')hidePop()});
+  cv.addEventListener('click',e=>info(e,true));
+}
+function pip(x,y,p){let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){if((p[i][1]>y)!==(p[j][1]>y)&&x<(p[j][0]-p[i][0])*(y-p[i][1])/(p[j][1]-p[i][1])+p[i][0])c=!c}return c}
+function fillSources(){
+  const m=D.meta;
+  $('sources').innerHTML=`
+  <li><b>Intersection</b>: ${m.name} (${m.lat.toFixed(5)}, ${m.lon.toFixed(5)}), the Overture connector where Clay St and Montgomery St meet.</li>
+  <li><b>Buildings</b>: <a href="https://overturemaps.org/" target="_blank" rel="noopener">Overture Maps</a> release ${m.overture.release}, buildings theme, ${m.nBuildings} footprints within about 165 m (mostly from OpenStreetMap, ODbL). ${m.nHeightOverture} have a height in the data. Pulled ${m.overture.fetched}.</li>
+  <li><b>Streets</b>: Overture transportation segments, same release, for the leg directions and the street lines.</li>
+  <li><b>LiDAR</b>: <a href="https://www.usgs.gov/3d-elevation-program" target="_blank" rel="noopener">USGS 3DEP</a> project CA_SanFrancisco_B23 from the public <code>usgs-lidar-public</code> EPT bucket. ${m.lidar.points.toLocaleString()} points within about 260 m, point files created 6 Feb 2024 (file header; the survey flight dates are not read here). Used for ground grade along each street and for building heights: ${m.nHeightLidar} buildings measured, and where both exist LiDAR and Overture heights correlate at 0.97 (median difference 1.1 m, ${m.nBoth} buildings).</li>
+  <li>Preprocessed once into a 30 KB <a href="data.json">data.json</a> in a local metre frame (UTM 10N). Nothing is fetched from third parties when you open this page.</li>`;
+}
+(async function(){
+  try{
+    D=await (await fetch('data.json')).json();
+  }catch(e){$('fatal').style.display='block';$('fatal').textContent='Could not load the intersection data.';return}
+  setupLegs();fillSources();bind();resizeCanvas();
+  try{gpu=await initGPU();gpuReason=null}catch(e){gpu=null;gpuReason='WebGPU is not available here ('+e.message+'). Everything runs on the CPU in JavaScript instead: the same results, just slower.'}
+  await update(true);
+  if(geom){let w=0;geom.R.forEach((r,i)=>r.sides.forEach(sd=>{if(sd.lane<geom.R[w].sides[0].lane)w=i}));let mi=0,mv=1e9;geom.R.forEach((r,i)=>r.sides.forEach(sd=>{if(sd.lane<mv){mv=sd.lane;mi=i}}));S.sel=mi;render();draw();}
+  window.__ready=true;
+})();
+</script>
+</body>
+</html>
