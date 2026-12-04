@@ -122,8 +122,8 @@ test('chronology and source rules stay consistent', () => {
   assert.match(storageRate.label, /derived arithmetic/);
   assert.doesNotMatch(storageRate.label, /\bweekly\b/i);
   assert.doesNotMatch(storageRate.label, api.YEAR_RE);
-  const xboxRevision = data.revisions[data.revisions.length - 1];
-  assert.equal(xboxRevision.whenLabel, '27 November 2026');
+  const xboxRevision = data.revisions.find(r => r.whenLabel === '27 November 2026');
+  assert.ok(xboxRevision);
   assert.match(xboxRevision.label, /Xbox Advanced Technology Group/);
   assert.match(xboxRevision.label, /team membership only/);
   assert.doesNotMatch(xboxRevision.label, api.YEAR_RE);
@@ -269,6 +269,154 @@ test('original Xbox ATG is a separate portfolio project from Forza', () => {
   assert.equal(byId('xaml').start, '2005-05');
   assert.equal(byId('xaml').end, '2007-01');
   assert.equal(byId('xaml').laneCopy.authoring.title, 'On-screen tools for laying out an interface');
+});
+
+test('DAQRI is on the compute lane for the employer window, and visible story text has no years', () => {
+  const daqri = byId('daqri');
+  const employer = data.employers.find(e => e.id === 'daqri');
+  assert.equal(daqri.thread, 'daqri');
+  assert.deepEqual(daqri.tracks, ['compute', 'authoring']);
+  assert.equal(daqri.trackStatus.compute, 'documented');
+  assert.equal(daqri.trackStatus.authoring, 'documented');
+  assert.equal(daqri.evidence.includes('confirmed-by-richard'), true);
+  assert.equal(daqri.evidence.includes('portfolio-documented'), true);
+  assert.equal(daqri.dateSource, 'employer');
+  assert.equal(daqri.dateStatus, 'portfolio-documented');
+  assert.equal(daqri.employerId, 'daqri');
+  assert.equal(daqri.start, '2015-03');
+  assert.equal(daqri.end, '2016-06');
+  assert.equal(daqri.start, employer.start);
+  assert.equal(daqri.end, employer.end);
+  assert.equal(daqri.current, false);
+  assert.equal(daqri.laneCopy.compute.title, "Led the helmet's stack from firmware to cloud");
+  assert.equal(daqri.laneCopy.compute.subtitle, 'A 70-person organization, including a sensor-fusion timestamp fix and a fleet dashboard');
+  assert.equal(daqri.laneCopy.authoring.title, 'A toolkit places interface panels on the head, the body, or the world');
+  assert.equal(daqri.laneCopy.authoring.subtitle, 'An industrial helmet with depth and thermal sensing');
+  assert.deepEqual(daqri.sources, [
+    'Portfolio experience file',
+    'Portfolio device card',
+    "Richard's own account (3 December 2026)"
+  ]);
+  const daqriStory = [
+    daqri.title,
+    daqri.summary,
+    daqri.detail.join('\n'),
+    daqri.laneCopy.compute.title,
+    daqri.laneCopy.compute.subtitle,
+    daqri.laneCopy.authoring.title,
+    daqri.laneCopy.authoring.subtitle
+  ].join('\n');
+  assert.match(daqriStory, /70-person organization/);
+  assert.match(daqriStory, /sensor-fusion timestamp fix/);
+  assert.match(daqriStory, /leads and architects reporting to him/);
+  assert.match(daqriStory, /device fleet management, not the hundreds-of-thousands-of-machines cloud claim/);
+  assert.match(daqriStory, /public CES keynote/);
+  assert.doesNotMatch(daqriStory, /left out of this story/);
+  assert.doesNotMatch(daqriStory, /shipped|commercial launch/i);
+  assert.doesNotMatch(daqriStory, api.YEAR_RE);
+
+  const kinect = byId('kinect');
+  assert.equal(kinect.evidence.includes('confirmed-by-richard'), true);
+  assert.equal(kinect.tracks.includes('authoring'), true);
+  assert.equal(kinect.laneCopy.authoring.title, 'Body tracking becomes on-screen interaction');
+  const kinectDetail = kinect.detail.join('\n');
+  assert.match(kinectDetail, /Richard's own account attaches a portfolio patent about ergonomic cursor mapping/);
+  assert.match(kinectDetail, /same-period evidence on this bar/);
+  assert.match(kinectDetail, /PHIZ \(physical interaction zone\)/);
+  assert.match(kinectDetail, /upper-arm rotation and elbow flexion/);
+  assert.match(kinectDetail, /ergonomic neutral point in front of the body/);
+  assert.match(kinectDetail, /The patent text itself does not name Kinect/);
+  assert.doesNotMatch(kinectDetail, /not attached/);
+  assert.doesNotMatch(kinectDetail, /\bUS\s*\d|\bpatent number\b/i);
+  assert.deepEqual(kinect.sources, [
+    'Portfolio project list',
+    'Portfolio device card',
+    "Richard's own account (3 December 2026)"
+  ]);
+  assert.doesNotMatch(kinectDetail, api.YEAR_RE);
+
+  for (const milestone of data.milestones) {
+    assert.doesNotMatch(milestone.title, api.YEAR_RE, milestone.id + ' title');
+    for (const track of milestone.tracks) {
+      const face = milestone.laneCopy[track];
+      assert.doesNotMatch(face.title, api.YEAR_RE, milestone.id + ' ' + track + ' title');
+      assert.doesNotMatch(face.subtitle, api.YEAR_RE, milestone.id + ' ' + track + ' subtitle');
+    }
+    for (const paragraph of milestone.detail) {
+      assert.doesNotMatch(paragraph, api.YEAR_RE, milestone.id + ' detail');
+    }
+  }
+  for (const question of data.questions) {
+    assert.doesNotMatch(question.ask, api.YEAR_RE, question.id);
+  }
+  const yearsOff = api.initialState(data);
+  yearsOff.showYears = false;
+  const hiddenQuestions = api.viewModel(data, yearsOff).questions.map(q => q.ask + '\n' + q.prompt).join('\n');
+  assert.doesNotMatch(hiddenQuestions, api.YEAR_RE);
+
+  assert.equal(data.questions.length, 14);
+  assert.equal(data.questions.find(q => q.id === 'q-azure-outcome').prompt, 'Did the crash stop after the replication-and-reboot fix, and was that fix your design, your implementation, or the team\'s?');
+  assert.equal(data.questions.find(q => q.id === 'q-xbox-atg').prompt, 'Your name is in the original Xbox dashboard\'s hidden team credits, but the portfolio dates your Xbox ATG and Forza work from January 2002. Did you join the Xbox team before the November 2001 launch, and what did you work on that got you into those credits?');
+  assert.equal(data.answered.some(q => q.id === 'q-azure-outcome' || q.id === 'q-xbox-atg'), false);
+
+  const revision = data.revisions[data.revisions.length - 1];
+  assert.equal(data.revisions.length, 13);
+  assert.equal(revision.whenLabel, '4 December 2026');
+  assert.match(revision.label, /Richard's own 3 December account/);
+  assert.match(revision.label, /DAQRI on the compute lane/);
+  assert.match(revision.label, /Kinect authoring bar/);
+  assert.match(revision.label, /does not name Kinect/);
+  assert.doesNotMatch(revision.label, api.YEAR_RE);
+  assert.equal(data.revisions.filter(r => r.whenLabel === '27 November 2026').length, 1);
+
+  const state = api.initialState(data);
+  state.showYears = true;
+  state.viewStart = 2010 * 12;
+  state.visibleMonths = 16 * 12;
+  state.trackWidth = 4800;
+  const lanes = api.viewModel(data, state).lanes;
+  const computeBar = lanes.find(lane => lane.id === 'compute').bars.find(bar => bar.id === 'daqri');
+  const authoringBar = lanes.find(lane => lane.id === 'authoring').bars.find(bar => bar.id === 'daqri');
+  const storage = lanes.find(lane => lane.id === 'compute').bars.find(bar => bar.id === 'azure-storage');
+  const quintar = lanes.find(lane => lane.id === 'compute').bars.find(bar => bar.id === 'quintar-renderer');
+  assert.ok(computeBar && authoringBar && storage && quintar);
+  assert.equal(computeBar.headline, daqri.laneCopy.compute.title);
+  assert.equal(computeBar.fullSubtitle, daqri.laneCopy.compute.subtitle);
+  assert.equal(computeBar.fullWhen, api.formatSpan(daqri, true));
+  assert.match(computeBar.fullWhen, /March 2015/);
+  assert.match(computeBar.fullWhen, /June 2016/);
+  assert.equal(computeBar.dashed, false);
+  assert.equal(authoringBar.headline, daqri.laneCopy.authoring.title);
+  assert.notEqual(computeBar.headline, authoringBar.headline);
+  function overlaps(a, b) {
+    return a.row === b.row && a.left < b.left + b.width - 0.5 && b.left < a.left + a.width - 0.5;
+  }
+  assert.equal(overlaps(computeBar, storage), false);
+  assert.equal(overlaps(computeBar, quintar), false);
+  assert.ok(computeBar.left > storage.left);
+  assert.ok(quintar.left > computeBar.left);
+
+  const selected = api.initialState(data);
+  selected.selected = 'daqri';
+  selected.showYears = true;
+  const shown = api.viewModel(data, selected);
+  assert.ok(shown.chips.includes('Richard'));
+  assert.ok(shown.chips.includes('Portfolio'));
+  assert.match(shown.connection, /Heterogeneous compute and Multimodal authoring/);
+  assert.match(shown.detail.join('\n'), /Richard's own account \(3 December 2026\)/);
+  assert.match(api.popoutLines(data, daqri, true).join('\n'), /March 2015/);
+  selected.showYears = false;
+  const hidden = api.viewModel(data, selected);
+  assert.doesNotMatch(hidden.detail.join('\n'), api.YEAR_RE);
+  assert.doesNotMatch(api.popoutLines(data, daqri, false).join('\n'), api.YEAR_RE);
+  assert.match(hidden.detail.join('\n'), /sensor-fusion timestamp fix/);
+
+  const kinectOn = api.initialState(data);
+  kinectOn.selected = 'kinect';
+  assert.match(api.viewModel(data, kinectOn).detail.join('\n'), /does not name Kinect/);
+  assert.match(api.viewModel(data, kinectOn).detail.join('\n'), /PHIZ/);
+  kinectOn.showYears = false;
+  assert.doesNotMatch(api.viewModel(data, kinectOn).detail.join('\n'), api.YEAR_RE);
 });
 
 test('each lane has at least one milestone', () => {
