@@ -13,7 +13,7 @@ const file = args.find((a, i) => !a.startsWith('--') && (wi < 0 || i !== wi + 1)
 const wasmPath = args.includes('--wasm') ? args[args.indexOf('--wasm') + 1] : path.join(dir, '../stabilizer.wasm');
 if (!file) { console.error('usage: node wasm/replay-recording.mjs recording.txt'); process.exit(2); }
 
-let text = fs.readFileSync(file, 'utf8');
+let text = file.endsWith('.gz') ? zlib.gunzipSync(fs.readFileSync(file)).toString('utf8') : fs.readFileSync(file, 'utf8');
 // compressed variant
 const gz = text.match(/SSTREC1-GZIP-BASE64-BEGIN\s*([\s\S]*?)\s*SSTREC1-GZIP-BASE64-END/);
 if (gz) text = zlib.gunzipSync(Buffer.from(gz[1].replace(/\s+/g, ''), 'base64')).toString('utf8');
@@ -62,20 +62,30 @@ let lim = (H.limitsPx || '').split('/').map(Number); if (lim.length !== 4 || lim
 const { instance } = await WebAssembly.instantiate(fs.readFileSync(wasmPath), { env: { abort() { throw new Error('abort'); } } });
 const w = instance.exports;
 
-function replay(mode) {
+// Events that were already queued in the page when Record was tapped are consumed by the first frame but are not in the events stream:
+// if the page consumed more events than were recorded, put copies of the first event in front (a few ms of data, not a real sample).
+let phantom = 0;
+{ let cum = 0, a = 0; for (const f of fr) { cum += f.n; while (a < ev.length && ev[a].t <= f.t) a++; phantom = Math.max(phantom, cum - a); } }
+const q = [];
+const ph = { ...ev[0] };            // unknown content: fitted below
+for (let i = 0; i < phantom; i++) q.push(ph);
+q.push(...ev);
+function replay(mode, maxFrames = Infinity) {
   w.reset();
   w.configure(gain, ret, still, drift, maxmm * pxmm, pxmm, H.roll === '1', H.font === '1');
   w.setLimits(lim[0], lim[1], lim[2], lim[3]);
-  w.setMode(mode);
   restore();
+  w.setMode(mode);   // after restore: the snapshot carries the recorded mode
   let ei = 0, curLim = lim.join('/');
   const out = [];
-  for (const f of fr) {
+  for (const f of fr.slice(0, maxFrames)) {
     if (f.lim && f.lim !== curLim) { const l = f.lim.split('/').map(Number); w.setLimits(l[0], l[1], l[2], l[3]); curLim = f.lim; }
     let n = 0;
-    while (ei < ev.length && ev[ei].t <= f.t) {
-      const e = ev[ei++]; const s = toScreen(e); if (!s) continue;
-      w.step(s[0], s[1], e.ra, e.dt > 0 ? e.dt : 1 / 60); n++;
+    // the page consumed exactly f.n sensor events in this frame (events can wait in a queue until the next frame)
+    while (n < f.n) {
+      const e = q[Math.min(ei, q.length - 1)]; ei++; n++;
+      const s = toScreen(e); if (!s) continue;
+      w.step(s[0], s[1], e.ra, e.dt > 0 ? e.dt : 1 / 60);
     }
     w.predict(f.horizon);
     out.push({ t: f.t, estR: w.estRightMm(), estU: w.estUpMm(), vR: w.velRight(), vU: w.velUp(), bR: w.biasRight(), bU: w.biasUp(),
@@ -86,6 +96,19 @@ function replay(mode) {
 const stateLine = lines.find(l => l.startsWith('# core state at the start'));
 const snap = stateLine ? stateLine.slice(stateLine.indexOf(':') + 1).split(',').map(Number) : null;
 function restore() { if (snap && w.stateSet) for (let i = 0; i < snap.length; i++) w.stateSet(i, snap[i]); }
+// the unseen start event(s): fit their acceleration so the first 60 recorded frames are matched (coordinate descent), then replay everything
+const recMode = H.algo === 'v180' ? 1 : 0;
+let fitNote = '';
+if (phantom > 0) {
+  const err = () => { const o = replay(recMode, 60); let e = 0; o.forEach((r, i) => { e += (r.ox - fr[i].ox) ** 2 + (r.oy - fr[i].oy) ** 2; }); return e; };
+  let step = 2, best = err();
+  for (let it = 0; it < 60 && step > 1e-3; it++) {
+    let improved = false;
+    for (const k of ['ax', 'ay']) for (const d of [step, -step]) { const old = ph[k]; ph[k] = old + d; const e = err(); if (e < best) { best = e; improved = true; } else ph[k] = old; }
+    if (!improved) step /= 2;
+  }
+  fitNote = `(${phantom} sensor event(s) were already queued in the page when Record was tapped and are not in the file; their acceleration was fitted: ${ph.ax.toFixed(2)}, ${ph.ay.toFixed(2)} m/s^2)`;
+}
 const res = { new: replay(0), v180: replay(1) };
 const recorded = H.algo === 'v180' ? 'v180' : 'new';
 
@@ -119,8 +142,11 @@ o.forEach((r, i) => {
 console.log('');
 console.log(`Core vs page (algorithm "${recorded}"): max |offset difference| ${maxOff.toFixed(2)} px, rms ${(Math.sqrt(sumOff / o.length)).toFixed(3)} px, frames over 0.5 px: ${nBad}/${o.length}; max |estimate difference| ${maxEst.toFixed(2)} mm; clamp-flag mismatches ${clampDiff}; detector-state mismatches ${detDiff}`);
 const ok = maxOff <= 0.5;
+if (fitNote) console.log(fitNote);
 console.log(ok ? 'REPRODUCED: the core matches the recorded page output within 0.5 px.' : 'MISMATCH: the core does not reproduce the recorded page output (see numbers above).');
 
 if (process.env.TRACE) {
   o.forEach((r, i) => { const f = fr[i]; if (Math.max(Math.abs(r.ox - f.ox), Math.abs(r.oy - f.oy)) > 0.5) console.log(r.t, 'core', r.ox.toFixed(2), r.oy.toFixed(2), 'n', r.n, '| page', f.ox, f.oy, 'n', f.n, 'h', f.horizon, 'det', r.det, f.det); });
 }
+
+if (process.env.DUMP) fs.writeFileSync(process.env.DUMP, JSON.stringify({ fr, res, pxmm, lim, q: q.map(e => ({ s: toScreen(e), ra: e.ra, dt: e.dt })), n: fr.map(f => f.n), hz: fr.map(f => f.horizon) }));

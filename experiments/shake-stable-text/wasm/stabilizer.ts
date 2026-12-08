@@ -108,6 +108,7 @@ export function reset(): void {
   fs0 = 0; fs1 = 0; fc0 = 0; fc1 = 0; lp0 = 0; lp1 = 0; hfVar = 0; resumeT = 0; pe0 = 0; pe1 = 0; dbgCode = 0; endCode = 0; endA = 0; endB = 0; endC = 0; dbgN = 0; vetoN = 0; dbgA = 0; dbgB = 0; dbgC = 0; vetoHf = 0; vetoRun = 0;
   rs0 = 0; rT0 = 0; rE0 = 0; rs1 = 0; rT1 = 0; rE1 = 0; g = 1.0; o0 = 0; o1 = 0; t0x = 0; t0y = 0;
   outX = 0; outY = 0; outRoll = 0; outFont = 1; lastShake = 0;
+  q0 = 0; q1 = 0; r0 = 0; r1 = 0;
 }
 
 export function configure(
@@ -120,6 +121,7 @@ export function configure(
 
 export function setMode(m: i32): void {
   if (m == mode) return;
+  q0 = 0; q1 = 0; r0 = 0; r1 = 0;
   mode = m; intent = false; vi0 = 0; vi1 = 0; calmT = 0; resumeT = 0; pe0 = 0; pe1 = 0; g = 1.0; v0 = 0; v1 = 0; p0 = 0; p1 = 0; o0 = 0; o1 = 0;
   rs0 = 0; rT0 = 0; rE0 = 0; rs1 = 0; rT1 = 0; rE1 = 0;
 }
@@ -165,8 +167,20 @@ function runStep1(v: f64, dt: f64): bool {
   return sv != 0 && ((rT1 > INTENT_RUN_S && rE1 > INTENT_RUN_MIN_M) || (rE1 > INTENT_BIG_M && fc1 < FLIPS_MAX));
 }
 let clampFlags: i32 = 0;
+// position high-pass (new mode only): the slow part of the displacement estimate is acceleration-sensor drift (gravity-separation error, bias
+// error), not shake. Shake is 3-6 Hz; subtract a slow low-pass of the position estimate (cascade of two, so DC and very slow drift are removed twice over).
+let PHP_TAU: f64 = 0.3, PHP_ORD: f64 = 2.0;
+let q0: f64 = 0, q1: f64 = 0, r0: f64 = 0, r1: f64 = 0;
+export function tunePhp(tau: f64, ord: f64): void { PHP_TAU = tau; PHP_ORD = ord; }
+function slow0(): f64 { return PHP_ORD > 1.5 ? 2.0 * q0 - r0 : q0; }
+function slow1(): f64 { return PHP_ORD > 1.5 ? 2.0 * q1 - r1 : q1; }
+let PHP_LO: f64 = 0.0015, PHP_HI: f64 = 0.004;   // m: the slow part is only subtracted once it is larger than a shake produces (fades in between LO and HI)
+export function tunePhpGate(lo: f64, hi: f64): void { PHP_LO = lo; PHP_HI = hi; }
+function phpW(sl: f64): f64 { const a: f64 = Math.abs(sl); return a <= PHP_LO ? 0.0 : (a >= PHP_HI ? 1.0 : (a - PHP_LO) / (PHP_HI - PHP_LO)); }
+function hp0(): f64 { if (mode != 0 || PHP_TAU <= 0) return p0; const sl: f64 = slow0(); return p0 - phpW(sl) * sl; }
+function hp1(): f64 { if (mode != 0 || PHP_TAU <= 0) return p1; const sl: f64 = slow1(); return p1 - phpW(sl) * sl; }
 // state snapshot for recordings: lets the replay tool start the core from the exact state the page had when Record was tapped
-const STATE_N: i32 = 66;
+const STATE_N: i32 = 70;
 export function stateCount(): i32 { return STATE_N; }
 export function stateGet(i: i32): f64 {
   switch (i) {
@@ -236,6 +250,10 @@ export function stateGet(i: i32): f64 {
     case 63: return <f64>outFont;
     case 64: return <f64>lastShake;
     case 65: return <f64>clampFlags;
+    case 66: return q0;
+    case 67: return q1;
+    case 68: return r0;
+    case 69: return r1;
   }
   return 0; }
 export function stateSet(i: i32, x: f64): void {
@@ -306,10 +324,15 @@ export function stateSet(i: i32, x: f64): void {
     case 63: outFont = x; break;
     case 64: lastShake = x; break;
     case 65: clampFlags = <i32>x; break;
+    case 66: q0 = x; break;
+    case 67: q1 = x; break;
+    case 68: r0 = x; break;
+    case 69: r1 = x; break;
   } }
-// state order: m0 m1 var2 b0 b1 bs0 bs1 a0 a1 pa0 pa1 v0 v1 p0 p1 primed age still stillFor active roll mode intent intentT calmT vi0 vi1 fs0 fs1 fc0 fc1 rs0 rT0 rE0 rs1 rT1 rE1 lp0 lp1 hfVar resumeT pe0 pe1 dbgCode dbgN vetoN dbgA dbgB dbgC vetoHf vetoRun endCode endA endB endC g o0 o1 t0x t0y outX outY outRoll outFont lastShake clampFlags
+// state order (then q0 q1 r0 r1): m0 m1 var2 b0 b1 bs0 bs1 a0 a1 pa0 pa1 v0 v1 p0 p1 primed age still stillFor active roll mode intent intentT calmT vi0 vi1 fs0 fs1 fc0 fc1 rs0 rT0 rE0 rs1 rT1 rE1 lp0 lp1 hfVar resumeT pe0 pe1 dbgCode dbgN vetoN dbgA dbgB dbgC vetoHf vetoRun endCode endA endB endC g o0 o1 t0x t0y outX outY outRoll outFont lastShake clampFlags
 export function clampFlagsOut(): f64 { return <f64>clampFlags; }
 function clearShakeEstimate(): void {
+  q0 = 0; q1 = 0; r0 = 0; r1 = 0;
   v0 = 0; v1 = 0; p0 = 0; p1 = 0; pa0 = a0; pa1 = a1; roll = 0;
   rs0 = 0; rT0 = 0; rE0 = 0; rs1 = 0; rT1 = 0; rE1 = 0;
 }
@@ -377,6 +400,10 @@ export function step(aRight: f64, aUp: f64, rollRate: f64, dt: f64): void {
     p0 = p0 * pks + 0.5 * (ov0 + v0) * dt;
     p1 = p1 * pks + 0.5 * (ov1 + v1) * dt;
     roll = roll * pk + rollRate * dt;
+    if (mode == 0 && PHP_TAU > 0) {
+      const kq: f64 = 1.0 - Math.exp(-dt / PHP_TAU);
+      q0 += kq * (p0 - q0); r0 += kq * (q0 - r0); q1 += kq * (p1 - q1); r1 += kq * (q1 - r1);
+    }
     active += ((still ? 0.0 : 1.0) - active) * (1.0 - Math.exp(-dt / 0.2));
 
     if (mode == 1) {
@@ -453,8 +480,8 @@ export function predict(horizon: f64): void {
   if (h > 0.08) h = 0.08;
   let tx: f64 = t0x, ty: f64 = t0y;
   if (!intent && g > 0) {
-    const x: f64 = p0 + v0 * h + 0.5 * a0 * h * h;
-    const y: f64 = p1 + v1 * h + 0.5 * a1 * h * h;
+    const x: f64 = hp0() + v0 * h + 0.5 * a0 * h * h;
+    const y: f64 = hp1() + v1 * h + 0.5 * a1 * h * h;
     tx = limX(-gain * x * 1000.0 * pxPerMm);
     ty = limY(gain * y * 1000.0 * pxPerMm);
   }
@@ -480,8 +507,8 @@ export function offsetY(): f64 { return outY; }
 export function offsetRoll(): f64 { return outRoll; }
 export function fontScale(): f64 { return outFont; }
 export function shakeRms(): f64 { return lastShake; }
-export function estRightMm(): f64 { return (intent ? pe0 : p0) * 1000.0; }     // still shows the phone's position while easing
-export function estUpMm(): f64 { return (intent ? pe1 : p1) * 1000.0; }
+export function estRightMm(): f64 { return (intent ? pe0 : hp0()) * 1000.0; }     // still shows the phone's position while easing
+export function estUpMm(): f64 { return (intent ? pe1 : hp1()) * 1000.0; }
 export function velRight(): f64 { return intent ? vi0 : v0; }
 export function velUp(): f64 { return intent ? vi1 : v1; }
 export function biasRight(): f64 { return b0; }
