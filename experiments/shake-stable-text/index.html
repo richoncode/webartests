@@ -134,6 +134,10 @@ input:disabled{opacity:.5}
 .toprow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:12px}
 .toprow .viewrow{margin:0}
 .toprow .themeseg{margin:0}
+
+.recbox{margin-top:12px;border-top:1px solid var(--cardbd);padding-top:12px}
+.rectext{width:100%;height:180px;margin-top:8px;font:11px/1.35 'SF Mono','Fira Code',monospace;background:var(--inset);color:var(--fg);border:1px solid var(--bd);border-radius:10px;padding:8px;white-space:pre;overflow:auto}
+.btn:disabled{opacity:.5;cursor:default}
 </style>
 </head>
 <body>
@@ -311,6 +315,16 @@ input:disabled{opacity:.5}
         <div><span>Screen scale · estimator bias (x, y m/s²)</span><b id="dPpm">—</b></div>
       </div>
       <div class="status" id="dVerdict"></div>
+      <div class="recbox" id="recBox">
+        <div class="row">
+          <button class="btn primary" type="button" id="recBtn">● Record (15 s)</button>
+          <button class="btn" type="button" id="copyBtn" disabled>Copy recording</button>
+          <button class="btn" type="button" id="copyGzBtn" disabled>Copy compressed</button>
+        </div>
+        <div class="status" id="recStatus">Records the sensor input and the stabilizer output for up to 15 s, then Copy puts it on the clipboard to paste into chat.</div>
+        <textarea id="recText" class="rectext" readonly spellcheck="false" aria-label="Recording text" style="display:none"></textarea>
+        <div class="row" id="recSelRow" style="display:none"><button class="btn" type="button" id="recSelBtn">Select all</button></div>
+      </div>
     </details>
   </div>
 </div>
@@ -633,6 +647,7 @@ function onMotion(e){
   const ts=e.timeStamp;
   const arrive=(typeof ts==='number'&&Math.abs(ts-now)<2000)?Math.min(ts,now):now;
   pending.push([right,up,rr,dt,arrive]);
+  recEvent(e,dt);
   if(pending.length>600)pending.splice(0,pending.length-600);
 }
 function goLive(){
@@ -719,7 +734,7 @@ function frame(now){
     }else{
       sim.t=0;
       simX*=0.85;simY*=0.85;simR*=0.85;
-      while(pending.length){const p=pending.shift();W.step(p[0],p[1],p[2],p[3]);lastArrive=p[4];}
+      while(pending.length){const p=pending.shift();W.step(p[0],p[1],p[2],p[3]);lastArrive=p[4];recSamples++;}
       age=lastArrive?(now-lastArrive)/1000:0;
     }
     // look-ahead: time from the newest sample to the moment this frame is visible = its age now + one frame
@@ -731,7 +746,8 @@ function frame(now){
     hist.push([now,W.estRightMm(),W.estUpMm()]);
     while(hist.length&&now-hist[0][0]>1000)hist.shift();
   }
-  if((frameNo++&15)===0)updateLimits();
+  if((frameNo++&15)===0||rec.on)updateLimits();
+  recFrame(performance.now());   // same clock as the sensor events (performance.now() when the event arrived)
   render();
   if(now-lastVis>100){lastVis=now;updateReadout();}
   requestAnimationFrame(frame);
@@ -875,7 +891,100 @@ document.querySelectorAll('.info').forEach(b=>{
 });
 document.addEventListener('click',e=>{if(popFor&&!e.target.closest('.info')&&!pop.contains(e.target))hidePop();});
 window.addEventListener('scroll',()=>{if(popFor)hidePop();},{passive:true});
+/* ---------- recorder: capture raw sensor events and per-frame outputs, copy as compact text ---------- */
+const REC_MAX_S=15, REC_VERSION='SSTREC1';
+const rec={on:false,t0:0,ev:[],fr:[],header:null,text:'',gz:'',timer:null,wasmId:'',pageId:'',msg:''};
+// build ids: first 8 hex of the SHA-256 of the wasm and of the page (identifies the exact build that recorded)
+async function sha8(buf){try{const h=await crypto.subtle.digest('SHA-256',buf);return [...new Uint8Array(h)].slice(0,4).map(b=>b.toString(16).padStart(2,'0')).join('');}catch(e){return 'n/a';}}
+(async()=>{try{rec.wasmId=await sha8(await (await fetch('stabilizer.wasm')).arrayBuffer());rec.pageId=await sha8(new TextEncoder().encode(document.documentElement.outerHTML));}catch(e){}})();
+const f=(v,d)=>v==null||!isFinite(v)?'':(+v).toFixed(d);
+function recHeader(){
+  const ang=(screen.orientation&&typeof screen.orientation.angle==='number')?screen.orientation.angle:(window.orientation||0);
+  const h={v:REC_VERSION,algo:S.algo==='v180'?'v180':'new',tuning:S.mode,gain:S.gain,returnSec:S.ret,still:S.still,drift:S.bias,pred:S.pred,extraMs:S.extra,maxmm:S.maxmm,
+    direction:S.dir,dirSign:dirSign(),roll:S.roll?1:0,font:S.font?1:0,sim:S.sim?1:0,view:S.view,stab:S.stab?1:0,
+    pxPerMm:+curPxMm.toFixed(4),scaleSource:SC.source,dpr:window.devicePixelRatio,screen:screen.width+'x'+screen.height,viewport:window.innerWidth+'x'+window.innerHeight,
+    angle:ang,limitsPx:limCur.map(x=>Math.round(x)).join('/'),theme:currentTheme(),touch:navigator.maxTouchPoints>1?1:0,wasm:rec.wasmId,page:rec.pageId,ua:navigator.userAgent.replace(/[\r\n]/g,' ')};
+  return '# '+REC_VERSION+' '+Object.entries(h).filter(([k])=>k!=='v').map(([k,v])=>k+'='+String(v).replace(/[ ;]/g,'_')).join(' ');
+}
+async function recStart(){
+  if(!W){$('recStatus').textContent='WebAssembly is not loaded yet.';return;}
+  updateLimits(); recLimPrev=''; recSamples=0;
+  rec.state='';
+  if(W.stateCount){const a=[];for(let i=0;i<W.stateCount();i++)a.push(W.stateGet(i).toPrecision(9));rec.state=a.join(',');}
+  rec.on=true;rec.t0=performance.now();rec.ev=[];rec.fr=[];rec.text='';rec.gz='';
+  $('copyBtn').disabled=true;$('copyGzBtn').disabled=true;$('recText').style.display='none';$('recSelRow').style.display='none';
+  $('recBtn').textContent='■ Stop';$('recBtn').setAttribute('aria-pressed','true');
+  rec.timer=setInterval(recTick,200);recTick();
+}
+function recTick(){
+  if(!rec.on)return;
+  const el=(performance.now()-rec.t0)/1000;
+  if(el>=REC_MAX_S){recStop('auto');return;}
+  $('recStatus').textContent='Recording… '+(REC_MAX_S-el).toFixed(1)+' s left · '+rec.ev.length+' sensor events · '+rec.fr.length+' frames';
+}
+function recStop(why){
+  if(!rec.on)return;
+  rec.on=false;clearInterval(rec.timer);
+  $('recBtn').textContent='● Record (15 s)';$('recBtn').setAttribute('aria-pressed','false');
+  rec.text=recBuild();
+  const kb=(new Blob([rec.text]).size/1024);
+  $('copyBtn').disabled=false;
+  rec.gz='';
+  if(typeof CompressionStream==='function'){
+    (async()=>{try{const cs=new Blob([rec.text]).stream().pipeThrough(new CompressionStream('gzip'));const buf=new Uint8Array(await new Response(cs).arrayBuffer());
+      let bin='';for(let i=0;i<buf.length;i+=0x2000)bin+=String.fromCharCode.apply(null,buf.subarray(i,i+0x2000));
+      rec.gz='SSTREC1-GZIP-BASE64-BEGIN\n'+btoa(bin).replace(/(.{76})/g,'$1\n')+'\nSSTREC1-GZIP-BASE64-END';
+      $('copyGzBtn').disabled=false;$('copyGzBtn').textContent='Copy compressed ('+(new Blob([rec.gz]).size/1024).toFixed(1)+' KB)';}catch(e){}})();
+  }
+  rec.msg=(why==='auto'?'Recording finished (15 s). ':'Recording stopped. ')+rec.ev.length+' sensor events, '+rec.fr.length+' frames, '+kb.toFixed(1)+' KB. '+
+    (kb>60?'That is large for a chat paste: use Copy compressed (about a quarter of the size) and paste that.':'Tap Copy recording and paste it into chat.');
+  $('recStatus').textContent=rec.msg;
+}
+function recBuild(){
+  const L=[recHeader(),
+    '# events: t_ms,event_timeStamp_ms,interval_raw,dt_used_ms,acc_x,acc_y,acc_z,grav_x,grav_y,grav_z,rot_alpha,rot_beta,rot_gamma,screen_angle_deg   (raw device axes, m/s^2 and deg/s; empty = not reported)',
+    '[events]'];
+  for(const e of rec.ev)L.push(e.join(','));
+  L.push('# frames: t_ms,est_right_mm,est_up_mm,vel_right_m/s,vel_up_m/s,bias_right_m/s2,bias_up_m/s2,offset_x_px,offset_y_px,clamp_flags,held_still,move_detector,samples_this_frame,horizon_ms,limits_l/r/u/d_px',
+    '# clamp_flags bits: 1 = x in soft-knee/limit zone, 2 = y in soft-knee/limit zone, 4 = x hard guard, 8 = y hard guard. move_detector: 1 = big-move state',
+    '[frames]');
+  for(const r of rec.fr)L.push(r.join(','));
+  if(rec.state){L.push('# core state at the start of the recording (for exact replay): '+rec.state);}
+  L.push('[end]');
+  return L.join('\n')+'\n';
+}
+function recEvent(e,dtUsed){
+  if(!rec.on)return;
+  const a=e.acceleration,g=e.accelerationIncludingGravity,r=e.rotationRate;
+  const n=(o,k)=>o&&o[k]!=null?f(o[k],3):'';
+  const ang=(screen.orientation&&typeof screen.orientation.angle==='number')?screen.orientation.angle:(window.orientation||0);
+  rec.ev.push([(performance.now()-rec.t0).toFixed(1),f(e.timeStamp,1),e.interval==null?'':(+e.interval).toPrecision(6),f(dtUsed*1000,2),
+    n(a,'x'),n(a,'y'),n(a,'z'),n(g,'x'),n(g,'y'),n(g,'z'),n(r,'alpha'),n(r,'beta'),n(r,'gamma'),String(ang)]);
+}
+let recSamples=0, recLimPrev='';
+function limKey(){const k=limCur.map(x=>Math.round(x)).join('/');if(k===recLimPrev)return '';recLimPrev=k;return k;}
+function recFrame(now){
+  if(!rec.on||!W)return;
+  rec.fr.push([(now-rec.t0).toFixed(1),f(W.estRightMm(),2),f(W.estUpMm(),2),f(W.velRight(),4),f(W.velUp(),4),f(W.biasRight(),4),f(W.biasUp(),4),
+    f(W.offsetX(),2),f(W.offsetY(),2),String(W.clampFlagsOut?W.clampFlagsOut():0),String(W.isStill()),String(W.isIntent?W.isIntent():0),String(recSamples),f(D.horizon*1000,1),limKey()]);
+  recSamples=0;
+}
+$('recBtn').addEventListener('click',()=>{if(rec.on)recStop('manual');else recStart();});
+async function recCopy(text,label){
+  const kb=(new Blob([text]).size/1024).toFixed(1);
+  let okc=false;
+  try{ if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(text);okc=true;} }catch(e){okc=false;}
+  const ta=$('recText');ta.style.display='';ta.value=text;
+  if(okc){$('recStatus').textContent='Copied '+kb+' KB'+(label?' ('+label+')':'')+'. Paste it into chat. (The text is also below if you want to check it.)';}
+  else{$('recSelRow').style.display='';ta.focus();ta.select();try{ta.setSelectionRange(0,text.length);}catch(e){}
+    $('recStatus').textContent='The clipboard was blocked. The text ('+kb+' KB) is in the box below: tap Select all, then Copy.';}
+}
+$('copyBtn').addEventListener('click',()=>{if(rec.text)recCopy(rec.text,'');});
+$('copyGzBtn').addEventListener('click',()=>{if(rec.gz)recCopy(rec.gz,'compressed');});
+$('recSelBtn').addEventListener('click',()=>{const ta=$('recText');ta.focus();ta.select();try{ta.setSelectionRange(0,ta.value.length);}catch(e){}});
+
 })();
+
 </script>
 </body>
 </html>

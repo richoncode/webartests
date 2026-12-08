@@ -74,6 +74,24 @@ It is not meant for walking, tilting, or sustained acceleration (braking). Senso
 A Light/Dark toggle sits at the top right. It starts from `prefers-color-scheme`, follows the system until you choose, and then the choice is saved in
 `localStorage` (`shakeStable.theme.v1`). The phone mocks follow the theme (paper screen in light, dark screen in dark); the red reference line and caption have their own per-theme colors.
 
+## Recorder (Record / Copy) and box-side replay
+
+The **Sensor check** card has **● Record (15 s)**, **Copy recording** and **Copy compressed** buttons.
+
+- **Record** captures up to 15 s and stops by itself (countdown and sample counts are shown). Tap it again to stop early.
+- **Events stream** (`[events]`): every `devicemotion` event with the arrival time, the event `timeStamp`, the raw `interval`, the dt the page used, `acceleration` x/y/z, `accelerationIncludingGravity` x/y/z, `rotationRate` α/β/γ and the screen angle. Raw device axes.
+- **Frames stream** (`[frames]`): one row per animation frame with the estimated displacement (mm), velocity, bias, the offset applied to the text (px), clamp flags, held-still and move-detector state, how many sensor events were consumed, the look-ahead and the frame limits.
+- **Header** (`# SSTREC1 ...`): algorithm mode, all settings and sliders, px/mm and its source, DPR, screen size, theme, user agent and short SHA-256 ids of the wasm and the page. A second comment line holds the core's internal state at the moment Record was tapped, so a replay can start from the same state.
+- Sizes: 15 s at 60 Hz is about 150 KB as plain text. **Copy compressed** is the same text gzip-compressed and base64 encoded (about 37 KB), between `SSTREC1-GZIP-BASE64-BEGIN` / `-END` markers. Copy uses `navigator.clipboard.writeText`; if that is blocked (iOS Safari), the text is shown in a selectable box with **Select all**.
+
+Replay on the box:
+
+```
+node wasm/replay-recording.mjs recording.txt
+```
+
+It accepts the plain text or the compressed variant (and chat quoting such as leading `> `). It feeds the recorded raw events through the WebAssembly core twice, once in "Shake + move detect (new)" and once in "Previous (v180)", with the settings and limits from the recording, and prints for each: offset rms, slow drift of the offset, the share of time the offset was in the knee/limit zone, and move-detector firings. It then checks that the core reproduces the page's recorded outputs for the algorithm that was recorded and reports the mismatch.
+
 ## Build and test
 Rebuild (AssemblyScript 0.28.x):
 
