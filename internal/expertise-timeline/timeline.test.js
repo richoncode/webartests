@@ -289,7 +289,7 @@ test('DAQRI is on the compute lane for the employer window, and visible story te
   assert.equal(daqri.end, employer.end);
   assert.equal(daqri.current, false);
   assert.equal(daqri.laneCopy.compute.title, "Led the helmet's stack from firmware to cloud");
-  assert.equal(daqri.laneCopy.compute.subtitle, 'A 70-person organization, including a sensor-fusion timestamp fix and a fleet dashboard');
+  assert.equal(daqri.laneCopy.compute.subtitle, 'A 70-person organization, taken to commercial launch');
   assert.equal(daqri.laneCopy.authoring.title, 'A toolkit places interface panels on the head, the body, or the world');
   assert.equal(daqri.laneCopy.authoring.subtitle, 'An industrial helmet with depth and thermal sensing');
   assert.deepEqual(daqri.sources, [
@@ -311,8 +311,18 @@ test('DAQRI is on the compute lane for the employer window, and visible story te
   assert.match(daqriStory, /leads and architects reporting to him/);
   assert.match(daqriStory, /device fleet management, not the hundreds-of-thousands-of-machines cloud claim/);
   assert.match(daqriStory, /public CES keynote/);
+  assert.match(daqri.detail.join(' '), /Richard's own account is that/);
+  assert.match(daqri.detail.join(' '), /he took the DAQRI Smart Helmet to commercial launch/);
+  assert.match(daqri.detail.join(' '), /No launch date was stated/);
+  assert.match(daqri.laneCopy.compute.subtitle, /70-person organization/);
+  assert.match(daqri.laneCopy.compute.subtitle, /commercial launch/);
   assert.doesNotMatch(daqriStory, /left out of this story/);
-  assert.doesNotMatch(daqriStory, /shipped|commercial launch/i);
+  assert.doesNotMatch(daqriStory, /no shipped status|states no shipped|does not state a shipped/i);
+  assert.doesNotMatch(daqriStory, /Mortenson|\bBIM\b/);
+  assert.doesNotMatch(daqri.detail.join('\n'), /\b(January|February|March|April|May|June|July|August|September|October|November|December)\b/);
+  for (const key of ['launch', 'launchDate', 'launchMonth', 'launchYear', 'shipped', 'shipDate', 'customers', 'units']) {
+    assert.equal(Object.prototype.hasOwnProperty.call(daqri, key), false, key);
+  }
   assert.doesNotMatch(daqriStory, api.YEAR_RE);
 
   const kinect = byId('kinect');
@@ -359,15 +369,23 @@ test('DAQRI is on the compute lane for the employer window, and visible story te
   assert.equal(data.questions.find(q => q.id === 'q-xbox-atg').prompt, 'Your name is in the original Xbox dashboard\'s hidden team credits, but the portfolio dates your Xbox ATG and Forza work from January 2002. Did you join the Xbox team before the November 2001 launch, and what did you work on that got you into those credits?');
   assert.equal(data.answered.some(q => q.id === 'q-azure-outcome' || q.id === 'q-xbox-atg'), false);
 
+  const priorRevision = data.revisions.find(r => r.whenLabel === '4 December 2026');
+  assert.ok(priorRevision);
+  assert.match(priorRevision.label, /Richard's own 3 December account/);
+  assert.match(priorRevision.label, /DAQRI on the compute lane/);
+  assert.match(priorRevision.label, /Kinect authoring bar/);
+  assert.match(priorRevision.label, /does not name Kinect/);
+  assert.doesNotMatch(priorRevision.label, api.YEAR_RE);
   const revision = data.revisions[data.revisions.length - 1];
-  assert.equal(data.revisions.length, 13);
-  assert.equal(revision.whenLabel, '4 December 2026');
-  assert.match(revision.label, /Richard's own 3 December account/);
-  assert.match(revision.label, /DAQRI on the compute lane/);
-  assert.match(revision.label, /Kinect authoring bar/);
-  assert.match(revision.label, /does not name Kinect/);
+  assert.equal(data.revisions.length, 14);
+  assert.equal(revision.whenLabel, '8 December 2026');
+  assert.match(revision.label, /DAQRI bar now carries Richard's confirmation/);
+  assert.match(revision.label, /took the helmet to commercial launch/);
+  assert.match(revision.label, /No launch date is stated/);
   assert.doesNotMatch(revision.label, api.YEAR_RE);
   assert.equal(data.revisions.filter(r => r.whenLabel === '27 November 2026').length, 1);
+  assert.equal(data.revisions.filter(r => r.whenLabel === '4 December 2026').length, 1);
+  assert.equal(data.revisions.filter(r => r.whenLabel === '8 December 2026').length, 1);
 
   const state = api.initialState(data);
   state.showYears = true;
