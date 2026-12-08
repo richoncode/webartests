@@ -126,6 +126,9 @@ input:disabled{opacity:.5}
 .pop{position:absolute;z-index:50;max-width:min(290px,calc(100vw - 20px));background:var(--popbg);border:1px solid var(--popbd);border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.45;color:var(--popfg);box-shadow:0 8px 24px var(--shadow);display:none}
 .pop.on{display:block}
 
+.ro.wide{grid-column:1/-1}
+.diag div.wide b{white-space:normal;font-size:12px;line-height:1.45;font-weight:500}
+.algoseg button{font-size:13px;padding:9px 6px}
 .themeseg{margin:0 0 12px;display:inline-flex}
 .themeseg button{padding:8px 14px;white-space:nowrap}
 .toprow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:12px}
@@ -202,6 +205,11 @@ input:disabled{opacity:.5}
         <button class="btn" type="button" id="resetBtn">Reset</button>
       </div>
       <div class="status" id="status">Waiting for motion sensors. On a laptop, use Simulate shake.</div>
+      <div class="ctl" style="margin-top:6px"><label><span>Algorithm <button class="info" type="button" data-pop="algo">i</button></span></label>
+        <div class="seg algoseg" id="algoSeg" role="group" aria-label="Algorithm">
+          <button type="button" data-algo="new" aria-pressed="true">Shake + move detect (new)</button>
+          <button type="button" data-algo="v180" aria-pressed="false">Previous (v180)</button>
+        </div></div>
       <div class="ctl" style="margin-top:6px"><label><span>Direction <button class="info" type="button" data-pop="dir">i</button></span></label>
         <div class="seg" id="dirSeg" role="group" aria-label="Direction">
           <button type="button" data-dir="auto" aria-pressed="true">Auto</button>
@@ -242,6 +250,7 @@ input:disabled{opacity:.5}
         <div><span>Scale used · source</span><b id="roScale">—</b></div>
         <div><span>Look-ahead for display latency</span><b id="roPred">—</b></div>
         <div><span>Held still? · shake level</span><b id="roStill">—</b></div>
+        <div class="wide" style="grid-column:1/-1"><span>Move detector (why it fired)</span><b id="roDet">—</b></div>
       </div>
     </div>
 
@@ -274,8 +283,8 @@ input:disabled{opacity:.5}
         <input type="range" id="extra" min="-20" max="60" step="1" value="0">
       </div>
       <div class="ctl">
-        <label><span>Largest shift <button class="info" type="button" data-pop="maxmm">i</button></span><output id="maxmmOut">6 mm</output></label>
-        <input type="range" id="maxmm" min="3" max="20" step="1" value="6">
+        <label><span>Largest shift <button class="info" type="button" data-pop="maxmm">i</button></span><output id="maxmmOut">8 mm</output></label>
+        <input type="range" id="maxmm" min="3" max="20" step="1" value="8">
       </div>
       <div class="ctl">
         <label><span>Simulated sensor-to-screen delay <button class="info" type="button" data-pop="delay">i</button></span><output id="delayOut">25 ms</output></label>
@@ -313,7 +322,7 @@ input:disabled{opacity:.5}
   <p><b>Drift control (kept small):</b> a held-still detector that zeroes velocity and recenters, a 1 s bias tracker and velocity leak, and a 2 s return to center. These shift the phase of a 4 Hz shake by about 6° and its size by a few percent. Sensor noise passing through the integrators is the main remaining error.</p>
   <p><b>Latency:</b> the text is placed where the phone is predicted to be when the frame is visible: the time since the newest sensor event plus one frame, using the estimated velocity and acceleration. The delay inside the phone before the event reaches the page is not measurable from a web page, so Extra look-ahead lets you add to it.</p>
   <p><b>From the patent:</b> integrating accelerometer data into velocity and position, offsetting the rendering the opposite way, a dampening factor (Gain, 100% by default here), a motion threshold, and a return to a rest state.</p>
-  <p><b>Big moves and edges:</b> a shake is short and back-and-forth; a deliberate move is long or one-directional. When the estimate keeps going one way for about 0.3 s or passes about 12 mm, it is treated as a deliberate move: the shake estimate is cleared and the text eases back to center along a smooth exponential (about 0.25 s time constant) that cannot overshoot, so stopping does not throw it to the other side. Compensation fades back in about 0.35 s after the phone stops. The text also never moves past the edge of its frame: the margin on each side is measured from the page, with a soft knee near the limit. Side effect: very slow shakes (below about 1.7 Hz at these sizes) are treated as deliberate moves and are not compensated.</p>
+  <p><b>Big moves, vigorous shakes and edges:</b> a shake reverses direction every 80–170 ms; a deliberate move goes one way for a while. The core treats it as a deliberate move when the estimated velocity keeps one direction for more than 0.3 s with a few mm of travel (unless the phone is oscillating hard: the part of the acceleration above about 2 Hz is above 0.5 m/s² rms), or when it travels more than 12 mm one way with no velocity reversals. Size and speed alone never count: a hard 3–6 Hz shake has half-swings of 10–20 mm. On a deliberate move the shake estimate is cleared and the text eases back to center along a smooth exponential (about 0.25 s time constant) that cannot overshoot, so stopping does not throw it to the other side; the readouts keep showing where the phone is. The state ends when the phone stops, after 6 s, or at once when oscillation returns (energy and repeated reversals). Compensation then fades in over about 0.35 s. During a vigorous shake the bias tracker slows and the velocity and position leaks tighten, because the mean of a hard irregular shake wanders by more than the shake is wide. The text also never moves past the edge of its frame: the margin on each side is measured from the page, with a soft knee near the limit. Shakes slower than about 1.7 Hz count as deliberate moves. “Previous (v180)” is the earlier algorithm (no move detection; velocity and position clamps) with the same edge clamp.</p>
   <p><b>Doesn't:</b> It isn't a stable reference for long. Double integration drifts, so it only works for short, quick shakes of a few hertz, a few millimetres wide. It does not hold the text still indefinitely, and it is not meant for walking, tilting the phone, or sustained acceleration like braking. It doesn't shift touch targets, though the patent also covers offsetting touch input. It is not a product and does not claim to match any commercial stabilization.</p>
 </div>
 
@@ -375,8 +384,10 @@ wasmReady.then(r=>{W=r.instance.exports;wasmState='ok';applyTuning();W.reset();p
 
 /* ---------- settings ---------- */
 const MOCK_MM=71.6;                        // the phone mock in the simulation is drawn at the true scale of a phone about this wide
-const DEF={gain:1,still:0.03,bias:1.0,pred:'auto',extra:0,maxmm:6};
-const S=Object.assign({ret:2.0,roll:false,font:false,stab:true,sim:false,view:'compare',delay:0.025,dir:'auto',mode:'auto'},DEF);
+const DEF={gain:1,still:0.03,bias:1.0,pred:'auto',extra:0,maxmm:8};
+const ALGO_KEY='shakeStable.algo.v1';
+let algo0='new';try{const a=localStorage.getItem(ALGO_KEY);if(a==='new'||a==='v180')algo0=a;}catch(e){}
+const S=Object.assign({algo:algo0,ret:2.0,roll:false,font:false,stab:true,sim:false,view:'compare',delay:0.025,dir:'auto',mode:'auto'},DEF);
 let curPxMm=6;                              // CSS px per mm in use by the core (live: screen scale; simulation: the mock's scale)
 // how far the text block can move before it touches the edge of its frame (px, unrotated layer, no padding slack)
 let limCur=[1e9,1e9,1e9,1e9];
@@ -396,6 +407,7 @@ function applyTuning(){
   if(!W)return;
   W.configure(S.gain,S.ret,S.still,S.bias,S.maxmm*curPxMm,curPxMm,S.roll,S.font);
   updateLimits();
+  if(W.setMode)W.setMode(S.algo==='v180'?1:0);
 }
 function bindRange(id,out,key,fmt){
   const el=$(id);
@@ -449,6 +461,15 @@ $('viewCompare').addEventListener('click',()=>{setView('compare');if(!S.sim)$('s
 $('viewSingle').addEventListener('click',()=>setView('single'));
 $('stabOn').addEventListener('click',()=>setStab(true));
 $('stabOff').addEventListener('click',()=>setStab(false));
+function setAlgo(a,save){
+  S.algo=a;
+  document.querySelectorAll('#algoSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.algo===a)));
+  if(save){try{localStorage.setItem(ALGO_KEY,a);}catch(e){}}
+  if(W&&W.setMode){W.setMode(a==='v180'?1:0);hist.length=0;}
+  if(typeof pushStatus==='function'&&W)pushStatus();
+}
+document.querySelectorAll('#algoSeg button').forEach(b=>b.addEventListener('click',()=>setAlgo(b.dataset.algo,true)));
+setAlgo(S.algo,false);
 $('resetBtn').addEventListener('click',()=>{if(W)W.reset();hist.length=0;});
 
 /* ---------- screen size: card calibration > iPhone table > assumption ---------- */
@@ -580,7 +601,8 @@ function pick(e){
 function onMotion(e){
   D.events++;
   const now=performance.now();
-  if(lastEvtAt){const d=(now-lastEvtAt)/1000; if(d>0&&d<0.5){D.emaDt=D.emaDt?D.emaDt*0.9+d*0.1:d; D.hz=1/D.emaDt;}}
+  // only plausible spacings feed the average: a long first gap must not poison it
+  if(lastEvtAt){const d=(now-lastEvtAt)/1000; if(d>=0.002&&d<=0.1){D.emaDt=D.emaDt?D.emaDt*0.9+d*0.1:d; D.nDt=(D.nDt||0)+1; D.hz=1/D.emaDt;}}
   lastEvtAt=now; D.lastEvt=now;
   const [a,field]=pick(e);
   D.field=field;
@@ -592,7 +614,7 @@ function onMotion(e){
   // dt: `interval` is ms per spec, but iOS can report seconds. Values under 1 are treated as seconds.
   let dt=NaN;
   if(typeof e.interval==='number'&&e.interval>0)dt=e.interval<1?e.interval:e.interval/1000;
-  if(!(dt>=0.002&&dt<=0.1)||(D.emaDt&&(dt>D.emaDt*3||dt<D.emaDt/3)))dt=D.emaDt||1/60;
+  if(!(dt>=0.002&&dt<=0.1)||(D.nDt>=10&&(dt>D.emaDt*3||dt<D.emaDt/3)))dt=D.emaDt||1/60;
   dt=Math.min(0.1,Math.max(0.002,dt));
   D.dt=dt;
   if(!sensorSeen)goLive();
@@ -729,6 +751,23 @@ function words(x,y,pos,neg){   // pos/neg: [x-positive word, x-negative word, y-
   const f=(v,p,n)=>Math.abs(v)<0.05?'0.0 mm':Math.abs(v).toFixed(1)+' mm '+(v>=0?p:n);
   return f(x,pos[0],pos[1])+', '+f(y,neg[0],neg[1]);
 }
+function detectorText(){
+  if(S.algo==='v180')return 'Off (previous algorithm: no move detection; velocity and position are clamped instead).';
+  if(!W.dbgCount)return '—';
+  const n=W.dbgCount(), ev=W.dbgEndCode(), vc=W.vetoCount();
+  const why=c=>c===5?'more than 12 mm one way with no velocity reversals':'one direction for more than 0.3 s';
+  const endWhy=c=>c===2?'the phone stopped':c===3?'the 6 s limit':c===4?'oscillation resumed (energy and repeated reversals)':'';
+  const parts=[];
+  if(W.isIntent()){
+    parts.push('BIG MOVE now: fired by '+why(W.dbgFireCode())+' (run '+W.dbgFire1().toFixed(2)+' s, travel '+W.dbgFire2().toFixed(1)+' mm, shake energy '+W.dbgFire3().toFixed(2)+' m/s²). Text eases to center; Device moved keeps showing the phone.');
+  }else{
+    parts.push('Not a big move. Shake energy '+W.shakeEnergy().toFixed(2)+' m/s² (a run of one-way motion longer than 0.3 s is ignored as a shake above 0.5); longest one-way run now '+W.curRunS().toFixed(2)+' s (fires at 0.30 s).');
+    if(n>0)parts.push('Last fired by '+why(W.dbgFireCode())+' (run '+W.dbgFire1().toFixed(2)+' s, '+W.dbgFire2().toFixed(1)+' mm, energy '+W.dbgFire3().toFixed(2)+'); ended because '+(endWhy(ev)||'?')+' after '+W.dbgEnd1().toFixed(2)+' s. Fired '+n+'×.');
+    else parts.push('Never fired.');
+  }
+  if(vc>0)parts.push('Stopped by shake energy '+vc+'×, last: run '+W.vetoRunS().toFixed(2)+' s at '+W.vetoShake().toFixed(2)+' m/s².');
+  return parts.join(' ');
+}
 function updateReadout(){
   if(!W)return;
   const ex=W.estRightMm(), ey=W.estUpMm();
@@ -743,7 +782,8 @@ function updateReadout(){
     : 'Off: text not moved';
   $('roScale').textContent=curPxMm.toFixed(2)+' px/mm · '+(S.sim?'simulation mock (true scale of a '+MOCK_MM+' mm wide phone)':SC.source);
   $('roPred').textContent=S.pred==='auto'||S.extra?(D.horizon*1000).toFixed(0)+' ms'+(S.pred==='auto'?' (age of newest sample + one '+(frameDt*1000).toFixed(1)+' ms frame':' (extra only')+(S.extra?(S.extra>0?' + ':' − ')+Math.abs(S.extra)+' ms':'')+')':'off';
-  $('roStill').textContent=(W.isIntent&&W.isIntent()?'big move: easing to center':W.isStill()?'held still':'shaking')+' · '+W.shakeRms().toFixed(2)+' m/s²';
+  if($('roDet'))$('roDet').textContent=detectorText();
+  $('roStill').textContent=(W.isIntent&&W.isIntent()?(S.algo==='v180'?'shaking':'big move: easing to center'):W.isStill()?'held still':'shaking')+' · '+W.shakeRms().toFixed(2)+' m/s²';
 }
 function pushStatus(){
   const el=$('status');
@@ -799,6 +839,7 @@ requestAnimationFrame(frame);
 
 /* ---------- one popout style ---------- */
 const POPS={
+ algo:'Shake + move detect (new): compensates shakes and, when it sees a deliberate move (one direction for more than 0.3 s, or more than 12 mm one way with no reversals), lets the text ease back to center instead of following it. A vigorous 3-6 Hz shake is never treated as a move. Previous (v180): the earlier algorithm with velocity and position clamps and no move detection; the edge clamp applies to both. Your choice is remembered on this device.',
  gain:'Manual mode only. 100% shifts the text by exactly the measured device movement. The patent’s “dampening factor” deliberately compensates less (about 50% is suggested) because the user’s own body also compensates. Physical (auto) always uses 100%.',
  thr:'Manual mode only. When the acceleration varies by less than this (the phone is held still), velocity is set to zero, the text recenters within about 0.3 s, and the sensor offset is re-learned. It also leaves sensor noise from moving the text when nothing is happening. Shakes smaller than a few times this level are not compensated.',
  bias:'Manual mode only. A constant error in acceleration, such as a small sensor offset, would make a double integral run away. This time constant sets how fast that constant part (and any wrong velocity) is forgotten. Shorter forgets faster but shifts the phase of slow shakes more; 1 s changes a 4 Hz shake’s timing by about 5°.',

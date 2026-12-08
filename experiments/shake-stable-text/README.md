@@ -48,13 +48,22 @@ iPhones before the 6s, iPhones using Display Zoom.
 **Big moves (why the text used to be thrown to the other side):** the three leaky stages above (bias tracker, velocity leak, position leak) together act like
 a second-order high-pass filter. After a step-like move such a filter must undershoot and cross zero, so when the phone stopped the estimate rebounded
 to the other side (5 cm in 0.4 s: -33.7 mm then +9.8 mm unclamped; with an 8 mm cap it was pinned at -7.9 mm then +7.9 mm for about 2 s). The anti-windup
-clamps were not the cause (removing them changed nothing). So a linear filter cannot do both. The core now detects deliberate motion on the estimated
-velocity (one direction for more than 0.3 s with at least 2.5 mm of travel, or more than 12 mm in one direction), then clears the shake estimate (nothing
-can rebound later), forgets the part of the move the fast bias tracker already learned, and lets the text offset ease to 0 along a plain exponential
-(0.25 s time constant: monotonic, no overshoot). When the phone has stopped (speed below 25 mm/s for 0.2 s, or after 6 s) it restarts from rest and
-fades compensation back in over about 0.35 s. Shakes slower than about 1.7 Hz at these sizes count as deliberate moves and are not compensated.
-Known limit: moves that are slow enough to be only partly detected (for example 2 cm in 1 s, 5 cm in 1.5 s) still show one small rebound, bounded by the margin
-(worst 4.6 mm in the 2-20 cm, 0.25-2.5 s sweep).
+clamps were not the cause. So a linear filter cannot do both. The core detects deliberate motion on the estimated velocity and then clears the shake estimate,
+forgets the part of the move the fast bias tracker already learned, and lets the text offset ease to 0 along a plain exponential (0.25 s time constant: monotonic,
+no overshoot). It ends when the phone has stopped (speed below 25 mm/s for 0.2 s), after 6 s, or at once when oscillation returns; then compensation fades in over about 0.35 s.
+
+**What counts as a deliberate move (PR #181 got this wrong):** PR #181 also fired on "more than 12 mm travel in one direction", which a vigorous hand shake satisfies
+every half swing (a 4 Hz, 6 m/s2 shake swings about 19 mm), so on a real phone it fired, cleared the estimate, and stayed off. Now: (1) the estimated velocity keeps one
+direction for more than 0.3 s with at least 3 mm of travel, and the oscillating part of the acceleration (acceleration minus its 2 Hz low-pass, rms over 0.4 s) is not above
+0.5 m/s2, or (2) more than 12 mm one way with no velocity reversals in the last 0.5 s (a shake reverses every 80-170 ms). Not in the first 1.5 s after a reset (the bias is still being
+learned). Ending: also at once when the oscillating energy is above 0.5 m/s2 and the velocity has reversed at least twice within 0.5 s for 0.15 s. During a deliberate move the
+"Device moved" and "Swing" readouts keep showing the phone (a leaky integral of the tracked velocity). The page shows why the detector fired (condition and values).
+During a vigorous shake (energy 0.8-2.0 m/s2 blends in) the bias tracker slows to 3x and the velocity and position leaks tighten (to 0.3 s and 0.3 s), because the mean of a hard irregular
+shake wanders by more than the shake is wide. Known limit: shakes slower than about 1.7 Hz count as deliberate moves and are not compensated; moves slow enough to be
+only partly detected (2 cm in 1 s, 5 cm in 1.5 s) still show one small rebound, bounded by the margin (worst 4.6 mm in a 2-20 cm, 0.25-2.5 s sweep).
+
+**Algorithm switch:** "Previous (v180)" runs the PR #180 estimator (velocity and position clamps, no move detection) with the same edge limits; "Shake + move detect (new)" is the default.
+It is remembered in localStorage (`shakeStable.algo.v1`).
 
 **Edges:** the page measures how far the text block can move on each side before it touches its frame and passes that to the core (`setLimits`).
 The offset is linear up to 60% of the limit, bends smoothly (tanh) to the limit, and is hard-guarded at it. Roll and enlarged text are not part of the margin.
@@ -72,7 +81,7 @@ Rebuild (AssemblyScript 0.28.x):
 
 - `node wasm/stabilizer.test.mjs`: core test; known synthetic displacement, prints residual world motion by frequency
 - `node wasm/screens.test.mjs`: checks the size table against Apple's published diagonals
-- `node wasm/replay-moves.test.mjs [url]`: through the real page: 5 cm move and stop (no crossing, back under 0.5 mm within 1.5 s), slow 20 cm push, 4 Hz residual, extreme input stays inside the frame in portrait and landscape
+- `node wasm/replay-moves.test.mjs [url]`: through the real page: 5 cm move and stop (no crossing, back under 0.5 mm within 1.5 s), slow 20 cm push, 4 Hz residual, extreme input stays inside the frame in portrait and landscape, vigorous irregular hand shake (`wasm/vigorous.mjs`: 3-6 Hz, 2-6 m/s2 peaks, sway) with the detector never firing and a residual at or under v180's
 - `node wasm/theme.test.mjs [url] [shotDir]`: default follows the system setting, choice is saved, every visible text has at least 4.5:1 contrast in both themes (disabled controls exempt); writes screenshots to shotDir
 - `node wasm/replay-ios.test.mjs [url]`: iOS-style `devicemotion` events from known displacement through the real page in headless Chrome
   (needs `playwright` and Chrome; serve this repo, e.g. `python3 -m http.server 8766`)

@@ -3,6 +3,7 @@
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import path from 'path';
+import { makeShake } from './vigorous.mjs';
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const { instance } = await WebAssembly.instantiate(fs.readFileSync(path.join(dir, '../stabilizer.wasm')), { env: { abort() { throw new Error('abort'); } } });
 const w = instance.exports;
@@ -114,7 +115,7 @@ for (const r of rows) if (r.f >= 4 && r.f <= 8) assert(r.pred < r.lat, r.f + ' H
 const mj = s => (s <= 0 ? 0 : s >= 1 ? 1 : 10 * s ** 3 - 15 * s ** 4 + 6 * s ** 5);   // minimum-jerk move profile (0 -> 1)
 function move(D, T, { noise = 0.005, bias = 0.03, secAfter = 5, lim = 28, h = 0 } = {}) {
   cfg({ maxPx: 1000 }); w.setLimits(lim, lim, lim, lim); seed = 31;
-  const t0 = 1, P = t => D * mj((t - t0) / T), out = [];
+  const t0 = 2, P = t => D * mj((t - t0) / T), out = [];
   for (let i = 0; i < 60 * (t0 + T + secAfter); i++) {
     const t = i * dt, e = 1e-4;
     w.step((P(t + e) - 2 * P(t) + P(t - e)) / (e * e) + bias + noise * gauss(), noise * gauss() - bias, 0, dt); w.predict(h);
@@ -152,5 +153,38 @@ function move(D, T, { noise = 0.005, bias = 0.03, secAfter = 5, lim = 28, h = 0 
     mnx = Math.min(mnx, w.offsetX()); mxx = Math.max(mxx, w.offsetX()); mny = Math.min(mny, w.offsetY()); mxy = Math.max(mxy, w.offsetY()); }
   console.log('extreme input, limits left 10 / right 30 / up 20 / down 40 px: x ' + mnx.toFixed(1) + '..' + mxx.toFixed(1) + ', y ' + mny.toFixed(1) + '..' + mxy.toFixed(1));
   assert(mnx >= -10.0001 && mxx <= 30.0001 && mny >= -20.0001 && mxy <= 40.0001, 'offset must stay inside each limit');
+}
+
+// ---- vigorous, irregular hand shake (3-6 Hz, 2-6 m/s2 peaks, slight sway): the move detector must not fire; new must not be worse than v180 ----
+{
+  const PX = 5.92, hp = a => { const N = 30; return a.map((x, i) => { let s = 0, c = 0; for (let j = Math.max(0, i - N); j <= Math.min(a.length - 1, i + N); j++) { s += a[j]; c++; } return x - s / c; }); };
+  const rmm = a => { const mu = a.reduce((s, x) => s + x, 0) / a.length; return Math.sqrt(a.reduce((s, x) => s + (x - mu) ** 2, 0) / a.length); };
+  function vig(seed, mode, { lim = 1e9, capMm = 1000, lat = 0, hor = 0 } = {}) {
+    const sh = makeShake(seed); let s2 = seed * 7 + 1; const r2 = () => { s2 = (s2 * 1664525 + 1013904223) >>> 0; return s2 / 4294967296; };
+    const g2 = () => Math.sqrt(-2 * Math.log(r2() + 1e-12)) * Math.cos(TAU * r2());
+    w.reset(); w.configure(1, 2, 0.03, 1, capMm * PX, PX, false, false); w.setLimits(lim, lim, lim, lim); w.setMode(mode);
+    const D = [], O = []; let inBig = 0, n = 0;
+    for (let i = 0; i < 60 * 18; i++) { const t = i * dt; w.step(sh.acc(t) + 0.03 + 0.005 * g2(), 0.005 * g2() - 0.03, 0, dt); w.predict(hor);
+      if (t > 3) { D.push(sh.pos(t + lat) * 1000 * PX); O.push(w.offsetX()); n++; if (w.isIntent()) inBig++; } }
+    const Wd = D.map((d, i) => d + O[i]);
+    return { total: 100 * rmm(Wd) / rmm(D), band: 100 * rmm(hp(Wd)) / rmm(hp(D)), fires: w.dbgCount(), veto: w.vetoCount(), inBig: 100 * inBig / n };
+  }
+  const avg = (o, mode) => { const a = []; for (let sd = 1; sd <= 24; sd++) a.push(vig(sd, mode, o)); const m = k => a.reduce((s, x) => s + x[k], 0) / a.length;
+    return { total: m('total'), band: m('band'), fires: a.reduce((s, x) => s + x.fires, 0), inBig: Math.max(...a.map(x => x.inBig)), worstTotal: Math.max(...a.map(x => x.total)) }; };
+  console.log('vigorous irregular shake (3-6 Hz, 2-6 m/s2 peaks, sway), mean of 24 seeds. residual = text motion in the world as % of device motion; band = above ~1 Hz only');
+  for (const [name, o] of [['page-like limits (26 px margin, 8 mm cap)', { lim: 26, capMm: 8 }], ['page-like limits + 27 ms latency + 27 ms look-ahead', { lim: 26, capMm: 8, lat: 0.027, hor: 0.027 }], ['no limits', {}], ['no limits, 25 ms latency + 25 ms look-ahead', { lat: 0.025, hor: 0.025 }]]) {
+    const a = avg(o, 1), b = avg(o, 0);
+    console.log('  ' + name.padEnd(46) + ' v180: total ' + a.total.toFixed(0) + '% band ' + a.band.toFixed(0) + '%  |  new: total ' + b.total.toFixed(0) + '% band ' + b.band.toFixed(0) + '%, detector fired ' + b.fires + '×, big-move state ' + b.inBig.toFixed(1) + '% of the time');
+    assert(b.fires === 0 && b.inBig === 0, 'the move detector must not fire on a vigorous shake (' + name + ')');
+    assert(b.total <= a.total, 'new must not be worse than v180 on a vigorous shake: total ' + b.total.toFixed(0) + ' vs ' + a.total.toFixed(0) + ' (' + name + ')');
+    if (o.lim) assert(b.band <= a.band, 'new must not be worse than v180 in the shake band with page limits (' + name + ')');
+  }
+  // other kinds of vigorous shake: still no firing for 3-8 Hz; very low-frequency large swings (1.5-3 Hz) are allowed to count as moves
+  for (const [name, o] of [['2-6 Hz shake', { fLo: 2, fHi: 6 }], ['4-8 Hz, 4-8 m/s2', { fLo: 4, fHi: 8, aLo: 4, aHi: 8 }], ['3-6 Hz, 6-9 m/s2', { aLo: 6, aHi: 9 }]]) {
+    let fires = 0, n = 0, big = 0; for (let sd = 1; sd <= 6; sd++) { const sh = makeShake(sd, o); w.reset(); w.configure(1, 2, 0.03, 1, 8 * PX, PX, false, false); w.setLimits(26, 26, 26, 26); w.setMode(0);
+      for (let i = 0; i < 60 * 18; i++) { const t = i * dt; w.step(sh.acc(t) + 0.03, -0.03, 0, dt); w.predict(0); if (t > 1) { n++; if (w.isIntent()) big++; } } fires += w.dbgCount(); }
+    console.log('  detector on ' + name + ': fired ' + fires + '× in 6×18 s, big-move state ' + (100 * big / n).toFixed(1) + '% of the time');
+    if (!o.fLo || o.fLo >= 3) assert(fires === 0, 'detector must not fire on ' + name); else assert(100 * big / n < 5, 'detector must be quiet on ' + name);
+  }
 }
 console.log('ok');
