@@ -47,7 +47,7 @@ h1{font-size:24px;line-height:1.2;color:#fff;margin-bottom:6px}
 .unitlabel.stab{color:#5b9bd5;border-color:#5b9bd566;background:#5b9bd514}
 .unitlabel.off{color:#f0a040;border-color:#f0a04066;background:#f0a04014}
 
-.refline span{position:absolute;right:0;top:-17px;font:11px 'SF Mono','Fira Code',monospace;color:#c0392b;background:#0d0d0dcc;padding:0 4px;border-radius:3px}
+.refcap{position:absolute;left:0;right:0;top:4px;text-align:center;font:11px 'SF Mono','Fira Code',monospace;color:#c0392b;font:11px 'SF Mono','Fira Code',monospace;color:#c0392b;background:#0d0d0dcc;padding:0 4px;border-radius:3px}
 .viewrow{display:inline-flex;margin:0 0 12px}
 .viewrow button{padding:8px 14px}
 .grid.compare{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
@@ -139,7 +139,7 @@ footer code{font:12px 'SF Mono','Fira Code',monospace;color:#aaa}
         </div>
       </div>
     </div>
-    <div class="refline" aria-hidden="true"><span>fixed reference</span></div>
+    <div class="refline" aria-hidden="true"></div><div class="refcap">Red dashed line: fixed reference on the page</div>
   </div>
   </div>
 
@@ -312,7 +312,15 @@ function requestSensors(){
   }
 }
 function afterStart(){
-  if(permState==='granted'){ $('startBox').style.display='none'; if(S.sim)$('simBtn').click(); }
+  if(permState==='granted'){
+    $('startBox').style.display='none';
+    // real sensors take over: stop the simulation so it doesn't add to real motion
+    if(S.sim&&sensorSeen){$('simBtn').click();setView('single');}
+    else if(S.sim){
+      // give the sensor a moment to deliver its first event
+      setTimeout(()=>{if(sensorSeen&&S.sim){$('simBtn').click();setView('single');}},1500);
+    }
+  }
   else { $('startBtn').textContent='Sensors unavailable'; }
   pushStatus();
 }
@@ -395,6 +403,7 @@ function pushStatus(){
   else if(sensorSeen) src='Motion sensors are live'+(useGrav?' (including gravity; the filter removes it)':'')+'.';
   else if(permState==='denied') src='Motion access was declined. Reload and allow it, or use Simulate shake.';
   else if(permState==='unsupported'||permState==='nosignal') src='No motion sensors detected here. Use Simulate shake.';
+  else if(permState==='granted') src='Motion access allowed. Waiting for sensor data; if none arrives, use <b>Simulate shake</b>.';
   else src='Press <b>Tap to start</b> to turn on motion sensors, or press <b>Simulate shake</b>.';
   const m=S.view==='compare'?'left phone Stabilized, right phone Off':(S.stab?'Stabilized':'Off');
   const w=wasmState==='ok'?'WebAssembly loaded.':wasmState==='loading'?'Loading WebAssembly…':'';
@@ -427,12 +436,14 @@ function showPop(btn){
   pop.style.left=left+'px'; pop.style.top=top+'px';
 }
 function hidePop(){pop.classList.remove('on');popFor=null;}
+const coarse=()=>matchMedia('(hover:none)').matches;
 document.querySelectorAll('.info').forEach(b=>{
-  b.addEventListener('mouseenter',()=>showPop(b));
-  b.addEventListener('mouseleave',e=>{if(e.relatedTarget!==pop)hidePop();});
-  b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(popFor===b)hidePop();else showPop(b);});
+  b.addEventListener('mouseenter',()=>{if(!coarse())showPop(b);});
+  b.addEventListener('mouseleave',e=>{if(!coarse()&&e.relatedTarget!==pop)hidePop();});
+  b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();
+    if(popFor===b)hidePop();else showPop(b);});
 });
-document.addEventListener('click',e=>{if(popFor&&e.target!==popFor&&!pop.contains(e.target))hidePop();});
+document.addEventListener('click',e=>{if(popFor&&!e.target.closest('.info')&&!pop.contains(e.target))hidePop();});
 window.addEventListener('scroll',()=>{if(popFor)hidePop();},{passive:true});
 })();
 </script>
