@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="data:,">
 <title>Shake-stable text: patent remake in WebAssembly (draft)</title>
-<meta name="description" content="Browser remake of US 9,990,003, Motion effect reduction for displays and touch input: text shifted against phone shake using accelerometer integration computed in WebAssembly.">
+<meta name="description" content="Browser remake of US 9,990,003, Motion effect reduction for displays and touch input: text shifted against phone shake by the measured physical distance, integrated in WebAssembly.">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 html{color-scheme:dark}
@@ -91,6 +91,31 @@ input[type=range]{width:100%;accent-color:#5b9bd5}
 footer{font-size:12px;color:#777;margin-top:18px;line-height:1.6}
 footer code{font:12px 'SF Mono','Fira Code',monospace;color:#aaa}
 
+
+.modeline{font-size:12px;color:#8a8a8a;margin-top:10px;line-height:1.45}
+.modeline b{color:#cfe3f5}
+details.adv>summary{cursor:pointer;font-size:15px;font-weight:600;color:#fff;list-style:none;display:flex;align-items:center;gap:8px}
+details.adv>summary::-webkit-details-marker{display:none}
+details.adv>summary::before{content:"▸";color:#8a8a8a;font-size:12px}
+details.adv[open]>summary::before{content:"▾"}
+details.card.adv{padding:16px}
+details.adv:not(.card)>summary{font-size:13px;color:#aaa;font-weight:500}
+.sel{width:100%;background:#111;color:#ddd;border:1px solid #333;border-radius:10px;padding:10px;font:14px -apple-system,sans-serif}
+input:disabled{opacity:.45}
+.seg button:disabled{opacity:.45;cursor:default}
+.note code{font:12px 'SF Mono','Fira Code',monospace;color:#aaa}
+#modelList li{font-size:13px}
+.calov{position:fixed;inset:0;z-index:100;background:#0d0d0d;flex-direction:column;padding:12px 14px;gap:8px}
+.calhead b{color:#fff;font-size:16px}
+.calhead p{font-size:13px;color:#bdbdbd;margin-top:4px;line-height:1.45}
+.calarea{position:relative;flex:1 1 0;min-height:120px;touch-action:none}
+.calcard{position:absolute;top:0;left:50%;transform:translateX(-50%);background:linear-gradient(160deg,#e8a33d,#c9702a);border-radius:12px;box-shadow:0 0 0 1px #fff3 inset}
+.calh{position:absolute;left:-14px;right:-14px;bottom:-16px;height:32px;touch-action:none;cursor:ns-resize;display:flex;align-items:center;justify-content:center}
+.calh::before{content:"";position:absolute;left:0;right:0;top:15px;height:2px;background:#5b9bd5}
+.calh span{position:relative;background:#1e2d40;border:1px solid #5b9bd5;color:#cfe3f5;border-radius:99px;font:600 12px -apple-system,sans-serif;padding:5px 14px}
+.calfoot{display:flex;flex-direction:column;gap:8px}
+.calread{font:13px 'SF Mono','Fira Code',monospace;color:#fff;text-align:center}
+
 /* info buttons + one popout style */
 .info{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;border:1px solid #555;background:transparent;color:#aaa;font:600 11px -apple-system,sans-serif;cursor:pointer;flex:none}
 .info:hover{border-color:#5b9bd5;color:#5b9bd5}
@@ -103,7 +128,7 @@ footer code{font:12px 'SF Mono','Fira Code',monospace;color:#aaa}
 <a class="back" href="../">← Experiments</a><br>
 <span class="draft">Review draft · unlisted</span>
 <h1>Shake-stable text</h1>
-<p class="lede">A browser remake of <a href="https://patents.google.com/patent/US9990003" target="_blank" rel="noopener">US 9,990,003 B2, “Motion effect reduction for displays and touch input”</a> (Richard St. Clair Bailey, Microsoft). The patent integrates accelerometer data to find how far the device shifted, then shifts the screen rendering the opposite way so the text looks still. Here that math runs in <b>WebAssembly</b>. Shake your phone, or press <b>Simulate shake</b>.</p>
+<p class="lede">A browser remake of <a href="https://patents.google.com/patent/US9990003" target="_blank" rel="noopener">US 9,990,003 B2, “Motion effect reduction for displays and touch input”</a> (Richard St. Clair Bailey, Microsoft). The patent integrates accelerometer data to find how far the device shifted, then shifts the screen rendering the opposite way so the text looks still. Here the estimate is in real units: the device’s movement in millimetres, turned into pixels with your screen’s true size, so the text is shifted by exactly the opposite distance. The math runs in <b>WebAssembly</b>. Shake your phone sideways, or press <b>Simulate shake</b>.</p>
 
 <div class="viewrow seg modeseg" role="group" aria-label="View">
   <button type="button" id="viewCompare" aria-pressed="true">Compare side by side</button>
@@ -161,89 +186,145 @@ footer code{font:12px 'SF Mono','Fira Code',monospace;color:#aaa}
         <button class="btn" type="button" id="resetBtn">Reset</button>
       </div>
       <div class="status" id="status">Waiting for motion sensors. On a laptop, use Simulate shake.</div>
+      <div class="ctl" style="margin-top:6px"><label><span>Direction <button class="info" type="button" data-pop="dir">i</button></span></label>
+        <div class="seg" id="dirSeg" role="group" aria-label="Direction">
+          <button type="button" data-dir="auto" aria-pressed="true">Auto</button>
+          <button type="button" data-dir="normal" aria-pressed="false">Normal</button>
+          <button type="button" data-dir="inv" aria-pressed="false">Inverted</button>
+        </div></div>
+      <div class="ctl">
+        <label><span>Return to center <button class="info" type="button" data-pop="ret">i</button></span><output id="retOut">2.0 s</output></label>
+        <input type="range" id="ret" min="0.5" max="5" step="0.1" value="2">
+      </div>
+      <div class="modeline">Mode: <b id="modeName">Physical (auto)</b>. The text moves by exactly the measured device movement (gain 100%). More controls are under Advanced.</div>
     </div>
 
-    <div class="card" id="diagCard">
-  <h3>Sensor check <button class="info" type="button" data-pop="diag">i</button></h3>
-  <div class="diag" id="diag">
-    <div><span>Permission</span><b id="dPerm">not asked</b></div>
-    <div><span>Events received</span><b id="dEvents">0</b></div>
-    <div><span>Field in use</span><b id="dField">none</b></div>
-    <div><span>Raw accel x, y, z (m/s²)</span><b id="dRaw">—</b></div>
-    <div><span>Raw magnitude</span><b id="dMag">—</b></div>
-    <div><span>Event rate · interval as reported → dt used</span><b id="dRate">—</b></div>
-    <div><span>Screen angle · gyro · platform</span><b id="dEnv">—</b></div>
-    <div><span>Direction applied</span><b id="dDir">—</b></div>
-    <div><span>Offset applied to text (x, y px · roll °)</span><b id="dOff">—</b></div>
-    <div><span>Text layer CSS transform actually set</span><b id="dCss">—</b></div>
-    <div><span>Stabilized setting · gate (0 = below threshold)</span><b id="dGate">—</b></div>
-    <div><span>Scale used (CSS px per metre) · shake level</span><b id="dPpm">—</b></div>
-  </div>
-  <div class="ctl" style="margin-top:10px"><label><span>Direction <button class="info" type="button" data-pop="dir">i</button></span></label>
-    <div class="seg" id="dirSeg" role="group" aria-label="Direction">
-      <button type="button" data-dir="auto" aria-pressed="true">Auto</button>
-      <button type="button" data-dir="normal" aria-pressed="false">Normal</button>
-      <button type="button" data-dir="inv" aria-pressed="false">Inverted</button>
-    </div></div>
-  <div class="status" id="dVerdict"></div>
-</div>
+    <div class="card" id="scaleCard">
+      <h3>Screen size <button class="info" type="button" data-pop="scale">i</button></h3>
+      <div class="diag" id="scaleGrid">
+        <div><span>Scale</span><b id="scVal">—</b></div>
+        <div><span>Where the scale comes from</span><b id="scSrc">—</b></div>
+        <div style="grid-column:1/-1"><span>Matched phone(s)</span><b id="scModel">—</b></div>
+      </div>
+      <div class="ctl" id="pickBox" style="display:none"><label><span>Several phones share this screen size. Which is yours?</span></label>
+        <select id="pickSel" class="sel"></select></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn primary" type="button" id="calBtn">Calibrate with a card</button>
+        <button class="btn" type="button" id="calReset">Use phone table</button>
+      </div>
+      <details class="adv" style="margin-top:10px"><summary>iPhone models in the size table</summary>
+        <div class="note" id="modelList"></div>
+      </details>
+    </div>
 
     <div class="card">
-      <h3>Tuning</h3>
+      <h3>Physical readout <button class="info" type="button" data-pop="readout">i</button></h3>
+      <div class="diag" id="phys">
+        <div><span>Device moved (now, from where it started)</span><b id="roMove">—</b></div>
+        <div><span>Swing in the last second (peak to peak)</span><b id="roSwing">—</b></div>
+        <div><span>Text shifted by</span><b id="roShift">—</b></div>
+        <div><span>Scale used · source</span><b id="roScale">—</b></div>
+        <div><span>Look-ahead for display latency</span><b id="roPred">—</b></div>
+        <div><span>Held still? · shake level</span><b id="roStill">—</b></div>
+      </div>
+    </div>
+
+    <details class="card adv" id="advCard">
+      <summary>Advanced</summary>
+      <div class="ctl" style="margin-top:10px"><label><span>Mode <button class="info" type="button" data-pop="mode">i</button></span></label>
+        <div class="seg" id="modeSeg" role="group" aria-label="Mode">
+          <button type="button" data-mode="auto" aria-pressed="true">Physical (auto)</button>
+          <button type="button" data-mode="manual" aria-pressed="false">Manual</button>
+        </div></div>
       <div class="ctl">
-        <label><span>Gain (dampening factor) <button class="info" type="button" data-pop="gain">i</button></span><output id="gainOut">100%</output></label>
+        <label><span>Gain <button class="info" type="button" data-pop="gain">i</button></span><output id="gainOut">100%</output></label>
         <input type="range" id="gain" min="0" max="2" step="0.05" value="1">
       </div>
       <div class="ctl">
-        <label><span>Filter cutoff <button class="info" type="button" data-pop="cutoff">i</button></span><output id="cutoffOut">0.5 Hz</output></label>
-        <input type="range" id="cutoff" min="0.2" max="3" step="0.1" value="0.5">
+        <label><span>Held-still threshold <button class="info" type="button" data-pop="thr">i</button></span><output id="thrOut">0.03 m/s²</output></label>
+        <input type="range" id="thr" min="0.01" max="0.2" step="0.005" value="0.03">
       </div>
       <div class="ctl">
-        <label><span>Motion threshold <button class="info" type="button" data-pop="thr">i</button></span><output id="thrOut">0.15 m/s²</output></label>
-        <input type="range" id="thr" min="0" max="1" step="0.01" value="0.15">
+        <label><span>Drift time <button class="info" type="button" data-pop="bias">i</button></span><output id="biasOut">1.0 s</output></label>
+        <input type="range" id="bias" min="0.3" max="5" step="0.1" value="1">
       </div>
       <div class="ctl">
-        <label><span>Return to center <button class="info" type="button" data-pop="ret">i</button></span><output id="retOut">1.0 s</output></label>
-        <input type="range" id="ret" min="0.2" max="3" step="0.05" value="1">
+        <label><span>Look-ahead for latency <button class="info" type="button" data-pop="pred">i</button></span></label>
+        <div class="seg" id="predSeg" role="group" aria-label="Look-ahead">
+          <button type="button" data-pred="auto" aria-pressed="true">Auto</button>
+          <button type="button" data-pred="off" aria-pressed="false">Off</button>
+        </div>
+        <label><span>Extra look-ahead</span><output id="extraOut">0 ms</output></label>
+        <input type="range" id="extra" min="-20" max="60" step="1" value="0">
       </div>
       <div class="ctl">
-        <label><span>Simulated sensor-to-screen delay <button class="info" type="button" data-pop="delay">i</button></span><output id="delayOut">33 ms</output></label>
-        <input type="range" id="delay" min="0" max="100" step="1" value="33">
+        <label><span>Largest shift <button class="info" type="button" data-pop="maxmm">i</button></span><output id="maxmmOut">8 mm</output></label>
+        <input type="range" id="maxmm" min="3" max="20" step="1" value="8">
+      </div>
+      <div class="ctl">
+        <label><span>Simulated sensor-to-screen delay <button class="info" type="button" data-pop="delay">i</button></span><output id="delayOut">25 ms</output></label>
+        <input type="range" id="delay" min="0" max="100" step="1" value="25">
       </div>
       <label class="chk"><input type="checkbox" id="rollChk"> Counter-rotate roll from the gyro (experimental)</label>
       <label class="chk"><input type="checkbox" id="fontChk"> Enlarge text while shaking <button class="info" type="button" data-pop="font">i</button></label>
-    </div>
+    </details>
 
-    <div class="card">
-      <h3>Live readout <button class="info" type="button" data-pop="readout">i</button></h3>
-      <div class="readout">
-        <div class="ro"><span>Shake (RMS)</span><b id="roShake">0.00 m/s²</b></div>
-        <div class="ro"><span>Offset applied</span><b id="roOff">0.0, 0.0 px</b></div>
-        <div class="ro"><span>Rotation applied</span><b id="roRoll">0.0°</b></div>
-        <div class="ro"><span>Est. shift, right</span><b id="roDx">0.0 mm</b></div>
-        <div class="ro"><span>Est. shift, up</span><b id="roDy">0.0 mm</b></div>
-        <div class="ro"><span>Sensor rate</span><b id="roRate">—</b></div>
+    <details class="card adv" id="diagCard" open>
+      <summary>Sensor check <button class="info" type="button" data-pop="diag">i</button></summary>
+      <div class="diag" id="diag" style="margin-top:10px">
+        <div><span>Permission</span><b id="dPerm">not asked</b></div>
+        <div><span>Events received</span><b id="dEvents">0</b></div>
+        <div><span>Field in use</span><b id="dField">none</b></div>
+        <div><span>Raw accel x, y, z (m/s²)</span><b id="dRaw">—</b></div>
+        <div><span>Raw magnitude</span><b id="dMag">—</b></div>
+        <div><span>Event rate · interval as reported → dt used</span><b id="dRate">—</b></div>
+        <div><span>Screen angle · gyro · platform</span><b id="dEnv">—</b></div>
+        <div><span>Direction applied</span><b id="dDir">—</b></div>
+        <div><span>Offset applied to text (x, y px · roll °)</span><b id="dOff">—</b></div>
+        <div><span>Text layer CSS transform actually set</span><b id="dCss">—</b></div>
+        <div><span>Stabilized setting · held-still detector</span><b id="dGate">—</b></div>
+        <div><span>Screen scale · estimator bias (x, y m/s²)</span><b id="dPpm">—</b></div>
       </div>
-    </div>
+      <div class="status" id="dVerdict"></div>
+    </details>
   </div>
 </div>
 
 <div class="card note">
   <h3>What this demo does and doesn't do</h3>
-  <p><b>Does:</b> reads the phone's accelerometer (and gyro for roll), removes gravity and slow hand movement with a high-pass filter, integrates twice (with a high-pass on velocity and a leak on position) to estimate the device's short-term shift, and moves the text layer the opposite way. Below the motion threshold it stays off, and when the shaking stops it eases back to center.</p>
-  <p><b>From the patent:</b> integrating accelerometer data into velocity and position, a dampening factor that deliberately compensates less than the full motion because the user compensates too (the Gain slider), a motion threshold, and a return to a rest state.</p>
-  <p><b>Added for the browser:</b> the high-pass filtering (of the acceleration and of the integrated velocity), the leaky position integrator, the soft clamp on the offset (±60 px) and gyro roll correction. The patent mentions damping filters on the integrations but doesn't spell out this exact filter chain.</p>
-  <p><b>Desktop simulation:</b> the phone mocks are drawn at a known 4 Hz vibration, and its acceleration (delayed by the Simulated sensor-to-screen delay slider) is fed to the same WebAssembly core. Both mocks shake the same way; only the left one moves its text layer.</p>
-  <p><b>Doesn't:</b> It doesn't shift touch targets, though the patent also covers offsetting touch input. It isn't a product and doesn't claim to match any commercial stabilization. Double integration of accelerometer data drifts, so it only works for short, quick shakes (a few hertz), not slow tilting or walking. Phones deliver motion events at different rates, often 60 Hz; the patent notes the value of sensors faster than the eye (~50 Hz).</p>
+  <p><b>Does:</b> reads the phone's gravity-free acceleration, rotates it into the screen's directions using the screen orientation, integrates it twice into a displacement in <b>millimetres</b>, converts millimetres to CSS pixels with the phone's real screen density, and shifts the text by exactly the opposite distance (gain 100%). The integration and drift control run in WebAssembly.</p>
+  <p><b>Screen size:</b> a credit-card calibration you do once on your phone wins; otherwise an iPhone table keyed on <code>screen.width</code>, <code>screen.height</code> and <code>devicePixelRatio</code> with pixel densities from Apple's published tech specs; otherwise an assumed typical phone density, labelled as an assumption.</p>
+  <p><b>Drift control (kept small):</b> a held-still detector that zeroes velocity and recenters, a 1 s bias tracker and velocity leak, and a 2 s return to center. These shift the phase of a 4 Hz shake by about 6° and its size by a few percent. Sensor noise passing through the integrators is the main remaining error.</p>
+  <p><b>Latency:</b> the text is placed where the phone is predicted to be when the frame is visible: the time since the newest sensor event plus one frame, using the estimated velocity and acceleration. The delay inside the phone before the event reaches the page is not measurable from a web page, so Extra look-ahead lets you add to it.</p>
+  <p><b>From the patent:</b> integrating accelerometer data into velocity and position, offsetting the rendering the opposite way, a dampening factor (Gain, 100% by default here), a motion threshold, and a return to a rest state.</p>
+  <p><b>Doesn't:</b> It isn't a stable reference for long. Double integration drifts, so it only works for short, quick shakes of a few hertz, a few millimetres wide. It does not hold the text still indefinitely, and it is not meant for walking, tilting the phone, or sustained acceleration like braking. It doesn't shift touch targets, though the patent also covers offsetting touch input. It is not a product and does not claim to match any commercial stabilization.</p>
 </div>
 
 <footer>
-  Stabilization math: WebAssembly compiled from AssemblyScript source <a href="wasm/stabilizer.ts"><code>wasm/stabilizer.ts</code></a> → <a href="stabilizer.wasm"><code>stabilizer.wasm</code></a>. Sensor reading, drawing, controls and the desktop shake simulation are JavaScript.<br>
+  Stabilization math: WebAssembly compiled from AssemblyScript source <a href="wasm/stabilizer.ts"><code>wasm/stabilizer.ts</code></a> → <a href="stabilizer.wasm"><code>stabilizer.wasm</code></a>. Sensor reading, screen-size lookup (<a href="screens.js"><code>screens.js</code></a>), drawing, controls and the desktop shake simulation are JavaScript.<br>
   Patent: <a href="https://patents.google.com/patent/US9990003" target="_blank" rel="noopener">US 9,990,003 B2</a>, assigned to Microsoft Technology Licensing, LLC. Demo for review; not affiliated with Microsoft.
 </footer>
 </div>
+
+<div class="calov" id="calOv" role="dialog" aria-modal="true" aria-label="Calibrate screen size with a card" style="display:none">
+  <div class="calhead">
+    <b>Calibrate with a card</b>
+    <p id="calText">Lay a credit, debit or ID card flat on the screen, long edge up and down, with its top edge on the top line. Drag the handle until the colored bar just peeks out below the card's bottom edge, then shrink it until it disappears.</p>
+  </div>
+  <div class="calarea" id="calArea"><div class="calcard" id="calCard"><div class="calh" id="calH"><span>drag</span></div></div></div>
+  <div class="calfoot">
+    <div class="calread" id="calRead">—</div>
+    <div class="row" style="justify-content:center">
+      <button class="btn" type="button" id="calMinus">−</button>
+      <button class="btn" type="button" id="calPlus">+</button>
+      <button class="btn primary" type="button" id="calSave">Save</button>
+      <button class="btn" type="button" id="calCancel">Cancel</button>
+    </div>
+  </div>
+</div>
 <div class="pop" id="pop" role="tooltip"></div>
 
+<script src="screens.js"></script>
 <script>
 (function(){
 'use strict';
@@ -255,30 +336,50 @@ let W=null, wasmState='loading';
 const wasmReady=WebAssembly.instantiateStreaming
   ? WebAssembly.instantiateStreaming(fetch('stabilizer.wasm'),{})
   : fetch('stabilizer.wasm').then(r=>r.arrayBuffer()).then(b=>WebAssembly.instantiate(b,{}));
-wasmReady.then(r=>{W=r.instance.exports;wasmModule=r.module;wasmState='ok';applyTuning();W.reset();pushStatus();})
+wasmReady.then(r=>{W=r.instance.exports;wasmState='ok';applyTuning();W.reset();pushStatus();})
  .catch(e=>{wasmState='error';$('status').textContent='WebAssembly failed to load: '+e.message;});
 
 /* ---------- settings ---------- */
-const S={gain:1,cutoff:0.5,thr:0.15,ret:1.0,roll:false,font:false,stab:true,sim:false,view:'compare',delay:0.033,dir:'auto'};
-const MAX_PX=60, PX_PER_M=9000;           // PX_PER_M: simulation scale (CSS px per metre of phone movement)
-// live mode: real phone screens are about 65 mm wide, so CSS px per metre = short screen side / 0.065
-const LIVE_PPM=Math.max(2000,Math.min(screen.width,screen.height)/0.065);
-let curPpm=PX_PER_M;
+const MOCK_MM=71.6;                        // the phone mock in the simulation is drawn at the true scale of a phone about this wide
+const DEF={gain:1,still:0.03,bias:1.0,pred:'auto',extra:0,maxmm:8};
+const S=Object.assign({ret:2.0,roll:false,font:false,stab:true,sim:false,view:'compare',delay:0.025,dir:'auto',mode:'auto'},DEF);
+let curPxMm=6;                              // CSS px per mm in use by the core (live: screen scale; simulation: the mock's scale)
 function applyTuning(){
   if(!W)return;
-  W.configure(S.gain,S.cutoff,S.thr,S.ret,MAX_PX,curPpm,S.roll,S.font);
+  W.configure(S.gain,S.ret,S.still,S.bias,S.maxmm*curPxMm,curPxMm,S.roll,S.font);
 }
 function bindRange(id,out,key,fmt){
   const el=$(id);
   el.addEventListener('input',()=>{S[key]=parseFloat(el.value);$(out).textContent=fmt(S[key]);applyTuning();});
 }
 bindRange('gain','gainOut','gain',v=>Math.round(v*100)+'%');
-bindRange('cutoff','cutoffOut','cutoff',v=>v.toFixed(1)+' Hz');
-bindRange('thr','thrOut','thr',v=>v.toFixed(2)+' m/s²');
+bindRange('thr','thrOut','still',v=>v.toFixed(3)+' m/s²');
+bindRange('bias','biasOut','bias',v=>v.toFixed(1)+' s');
 bindRange('ret','retOut','ret',v=>v.toFixed(1)+' s');
+bindRange('extra','extraOut','extra',v=>(v>0?'+':'')+Math.round(v)+' ms');
+bindRange('maxmm','maxmmOut','maxmm',v=>Math.round(v)+' mm');
 $('delay').addEventListener('input',e=>{S.delay=parseFloat(e.target.value)/1000;$('delayOut').textContent=e.target.value+' ms';});
 $('rollChk').addEventListener('change',e=>{S.roll=e.target.checked;applyTuning();});
 $('fontChk').addEventListener('change',e=>{S.font=e.target.checked;applyTuning();});
+const MANUAL_IDS=['gain','thr','bias','extra','maxmm'];
+function setMode(m){
+  S.mode=m;
+  document.querySelectorAll('#modeSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===m)));
+  if(m==='auto'){
+    Object.assign(S,DEF);
+    $('gain').value=S.gain;$('thr').value=S.still;$('bias').value=S.bias;$('extra').value=S.extra;$('maxmm').value=S.maxmm;
+    $('gainOut').textContent='100%';$('thrOut').textContent=S.still.toFixed(3)+' m/s²';$('biasOut').textContent=S.bias.toFixed(1)+' s';
+    $('extraOut').textContent='0 ms';$('maxmmOut').textContent=S.maxmm+' mm';
+    setPred('auto');
+  }
+  MANUAL_IDS.forEach(id=>{$(id).disabled=(m==='auto');});
+  document.querySelectorAll('#predSeg button').forEach(b=>{b.disabled=(m==='auto');});
+  $('modeName').textContent=m==='auto'?'Physical (auto)':'Manual';
+  applyTuning();
+}
+function setPred(p){S.pred=p;document.querySelectorAll('#predSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.pred===p)));}
+document.querySelectorAll('#modeSeg button').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
+document.querySelectorAll('#predSeg button').forEach(b=>b.addEventListener('click',()=>{if(S.mode==='manual')setPred(b.dataset.pred);}));
 
 function setStab(on){
   S.stab=on;
@@ -299,7 +400,118 @@ $('viewCompare').addEventListener('click',()=>{setView('compare');if(!S.sim)$('s
 $('viewSingle').addEventListener('click',()=>setView('single'));
 $('stabOn').addEventListener('click',()=>setStab(true));
 $('stabOff').addEventListener('click',()=>setStab(false));
-$('resetBtn').addEventListener('click',()=>{if(W)W.reset();});
+$('resetBtn').addEventListener('click',()=>{if(W)W.reset();hist.length=0;});
+
+/* ---------- screen size: card calibration > iPhone table > assumption ---------- */
+const store={get(k){try{return localStorage.getItem(k);}catch(e){return null;}},set(k,v){try{localStorage.setItem(k,v);}catch(e){}},del(k){try{localStorage.removeItem(k);}catch(e){}}};
+const CAL_KEY='shakeStable.cal.v1', PICK_KEY='shakeStable.pick.v1';
+const CARD_LONG_MM=85.60, CARD_SHORT_MM=53.98;     // ISO/IEC 7810 ID-1 (credit card) size
+const scr={lo:Math.min(screen.width,screen.height),hi:Math.max(screen.width,screen.height),dpr:window.devicePixelRatio||1};
+const SC={pxPerMm:6,source:'default',srcText:'',model:null,cal:null};
+function loadCal(){
+  try{
+    const c=JSON.parse(store.get(CAL_KEY)||'null');
+    if(c&&c.lo===scr.lo&&c.hi===scr.hi&&Math.abs(c.dpr-scr.dpr)<0.01&&c.pxPerMm>2&&c.pxPerMm<20)return c;
+  }catch(e){}
+  return null;
+}
+function computeScale(){
+  const cal=loadCal(), m=window.SCREENS?SCREENS.match(scr.lo,scr.hi,scr.dpr):null;
+  SC.cal=cal;SC.model=m;
+  if(cal){SC.pxPerMm=cal.pxPerMm;SC.source='calibration';SC.srcText='credit-card calibration saved on this phone ('+new Date(cal.ts).toLocaleDateString()+')';}
+  else if(m){
+    let v=m.pxPerMm,note='iPhone table (Apple tech specs)';
+    if(m.ambiguous){
+      const pk=parseInt(store.get(PICK_KEY),10);
+      if(!isNaN(pk)&&m.candidates[pk]){v=m.candidates[pk].pxPerMm;note+=' · your pick';}
+      else note+=' · mid-point of the candidates (±'+m.spreadPct.toFixed(0)+'%), pick yours below or calibrate';
+    }
+    SC.pxPerMm=v;SC.source='model table';SC.srcText=note;
+  }else{
+    const touch=matchMedia('(pointer:coarse)').matches;
+    SC.pxPerMm=touch?6.0:96/25.4;SC.source='default (assumed)';
+    SC.srcText=touch?'assumed 6.0 px/mm, typical of current phones; not from a spec for this device. Calibrate with a card.':'assumed 96 px per inch (the CSS reference pixel); real screens differ. Calibrate with a card.';
+  }
+}
+function applyScale(){
+  computeScale();
+  if(sensorSeen||!S.sim){curPxMm=SC.pxPerMm;}
+  applyTuning();
+  renderScaleCard();
+}
+function renderScaleCard(){
+  $('scVal').textContent=SC.pxPerMm.toFixed(2)+' CSS px per mm';
+  $('scSrc').textContent=SC.source==='calibration'?'Card calibration':SC.source==='model table'?'iPhone table':'Assumed default';
+  const m=SC.model;
+  let txt;
+  if(SC.source==='calibration')txt='Calibrated on this phone'+(m?' (the table would say '+m.pxPerMm.toFixed(2)+')':'');
+  else if(m){
+    const picked=SC.srcText.indexOf('your pick')>=0;
+    if(m.ambiguous&&!picked)txt=m.candidates.map(c=>c.names.join(', ')+' ('+c.ppi+' ppi, '+c.pxPerMm.toFixed(2)+')').join('  or  ');
+    else{const pk=parseInt(store.get(PICK_KEY),10);const c=m.ambiguous?m.candidates[pk]:m.candidates[0];txt=c.names.join(', ')+' · '+c.ppi+' ppi';}
+  }else txt='No match for '+scr.lo+'×'+scr.hi+' at '+scr.dpr+'× in the iPhone table';
+  $('scModel').textContent=txt+'  ·  '+SC.srcText;
+  const pb=$('pickBox');
+  if(m&&m.ambiguous&&SC.source!=='calibration'){
+    pb.style.display='';
+    const sel=$('pickSel');
+    if(!sel.options.length){
+      const o0=document.createElement('option');o0.value='';o0.textContent='Not sure (use the mid-point)';sel.appendChild(o0);
+      m.candidates.forEach((c,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=c.names.join(', ')+' — '+c.pxPerMm.toFixed(2)+' px/mm';sel.appendChild(o);});
+    }
+    const pk=parseInt(store.get(PICK_KEY),10);sel.value=isNaN(pk)?'':String(pk);
+  }else pb.style.display='none';
+}
+$('pickSel').addEventListener('change',e=>{if(e.target.value==='')store.del(PICK_KEY);else store.set(PICK_KEY,e.target.value);applyScale();});
+$('calReset').addEventListener('click',()=>{store.del(CAL_KEY);applyScale();});
+// models list
+(function(){
+  if(!window.SCREENS)return;
+  const rows=SCREENS.MODELS.map(g=>'<li><b>'+g.css.join('×')+' @'+g.dpr+'×</b>, '+g.ppi+' ppi, '+SCREENS.pxPerMm(g).toFixed(2)+' px/mm: '+g.names.join(', ')+'</li>');
+  rows.push('<li><b>375×812 @3× (alternative)</b>, 476 ppi, '+SCREENS.pxPerMm(SCREENS.ALT_375x812).toFixed(2)+' px/mm: iPhone 12 mini, iPhone 13 mini, if they report 375×812</li>');
+  $('modelList').innerHTML='<p>Pixel densities and panel sizes are from Apple’s tech specs for each model (index: <a href="https://support.apple.com/108044" target="_blank" rel="noopener">Identify your iPhone model</a>). Not in the table: iPad, iPhone Duo, iPhones before the 6s, and any iPhone using Display Zoom (it changes the reported size).</p><ul>'+rows.join('')+'</ul>';
+})();
+
+/* ---------- card calibration overlay ---------- */
+const cal={H:300,refMm:CARD_LONG_MM,drag:false};
+function calLayout(){
+  const area=$('calArea'), maxH=area.clientHeight-8;
+  cal.H=Math.max(60,Math.min(maxH,cal.H));
+  const card=$('calCard');
+  const wMm=cal.refMm===CARD_LONG_MM?CARD_SHORT_MM:CARD_LONG_MM;
+  const wPx=Math.min(area.clientWidth-16,cal.H*wMm/cal.refMm);
+  card.style.height=cal.H+'px';card.style.width=wPx+'px';
+  $('calRead').textContent=(cal.H/cal.refMm).toFixed(2)+' CSS px per mm  ·  card edge '+cal.refMm.toFixed(2)+' mm = '+Math.round(cal.H)+' px';
+}
+function openCal(){
+  const ov=$('calOv');ov.style.display='flex';
+  const area=$('calArea');
+  // use the card's long edge if it fits on this screen at the current scale, otherwise its short edge
+  cal.refMm=(SC.pxPerMm*CARD_LONG_MM<=area.clientHeight-8)?CARD_LONG_MM:CARD_SHORT_MM;
+  $('calText').textContent=cal.refMm===CARD_LONG_MM
+    ?'Lay a credit, debit or ID card flat on the screen, long edge up and down, with its top edge on the top of the bar. Drag the handle down until the colored bar just peeks out below the card’s bottom edge, then back up until it disappears. (Card edge: 85.60 mm.)'
+    :'This screen is too short for the long edge. Lay the card flat with its short edge up and down (53.98 mm) and its top edge on the top of the bar; it can hang over the sides. Drag the handle down until the bar just peeks out below the card, then back up until it disappears.';
+  cal.H=SC.pxPerMm*cal.refMm;calLayout();
+}
+function closeCal(){$('calOv').style.display='none';}
+$('calBtn').addEventListener('click',openCal);
+$('calCancel').addEventListener('click',closeCal);
+$('calMinus').addEventListener('click',()=>{cal.H-=1;calLayout();});
+$('calPlus').addEventListener('click',()=>{cal.H+=1;calLayout();});
+$('calSave').addEventListener('click',()=>{
+  const v=cal.H/cal.refMm;
+  store.set(CAL_KEY,JSON.stringify({pxPerMm:v,refMm:cal.refMm,lo:scr.lo,hi:scr.hi,dpr:scr.dpr,ts:Date.now()}));
+  closeCal();applyScale();
+});
+(function(){
+  const h=$('calH'),area=$('calArea');
+  const move=e=>{if(!cal.drag)return;const r=area.getBoundingClientRect();cal.H=e.clientY-r.top;calLayout();e.preventDefault();};
+  h.addEventListener('pointerdown',e=>{cal.drag=true;h.setPointerCapture(e.pointerId);e.preventDefault();});
+  h.addEventListener('pointermove',move);
+  h.addEventListener('pointerup',()=>{cal.drag=false;});
+  h.addEventListener('pointercancel',()=>{cal.drag=false;});
+  window.addEventListener('resize',()=>{if($('calOv').style.display!=='none')calLayout();});
+})();
 
 /* ---------- sensors ---------- */
 // iOS (Safari and Chrome on iOS both use WebKit) reports every acceleration with the opposite sign
@@ -308,12 +520,12 @@ const IS_IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='
 const dirSign=()=>S.dir==='normal'?1:S.dir==='inv'?-1:(IS_IOS?-1:1);
 let sensorSeen=false, permState='idle';
 const pending=[];
-const D={events:0,field:'none',rx:0,ry:0,rz:0,mag:0,ivRaw:null,dt:0,hz:0,gyro:'no',angle:0,usedSign:1,lastEvt:0,emaDt:0,nulls:0};
-let lastEvtAt=0;
+const D={events:0,field:'none',rx:0,ry:0,rz:0,mag:0,ivRaw:null,dt:0,hz:0,gyro:'no',angle:0,usedSign:1,lastEvt:0,emaDt:0,nulls:0,horizon:0};
+let lastEvtAt=0, lastArrive=0;
 function pick(e){
   const a=e.acceleration, g=e.accelerationIncludingGravity;
   if(a&&a.x!=null&&a.y!=null)return [a,'acceleration (no gravity)'];
-  if(g&&g.x!=null&&g.y!=null)return [g,'accelerationIncludingGravity (fallback; filter removes gravity)'];
+  if(g&&g.x!=null&&g.y!=null)return [g,'accelerationIncludingGravity (fallback; the estimator removes gravity as a slow bias)'];
   return [null,'none'];
 }
 function onMotion(e){
@@ -335,23 +547,28 @@ function onMotion(e){
   dt=Math.min(0.1,Math.max(0.002,dt));
   D.dt=dt;
   if(!sensorSeen)goLive();
-  // device -> screen coordinates (rotation of the screen relative to the device)
+  // Device axes -> screen axes. The phone's x and y axes lie in the screen plane whatever the tilt, so the in-plane
+  // acceleration is read directly; only the screen rotation (0/90/180/270) turns them. angle = how far the screen
+  // content is rotated counter-clockwise relative to the phone's natural portrait orientation.
   const angDeg=(screen.orientation&&typeof screen.orientation.angle==='number')?screen.orientation.angle:(window.orientation||0);
   D.angle=angDeg;
   const ang=angDeg*Math.PI/180, c=Math.cos(ang), sn=Math.sin(ang);
   const sg=dirSign(); D.usedSign=sg;
   const ax=sg*a.x, ay=sg*a.y;
-  const right= ax*c + ay*sn;
-  const up   = -ax*sn + ay*c;   // screen up = device +y in portrait
+  const right= ax*c - ay*sn;
+  const up   = ax*sn + ay*c;
   const rr=(e.rotationRate&&e.rotationRate.alpha!=null)?e.rotationRate.alpha:0; // deg/s about screen normal
-  pending.push([right,up,rr,dt]);
+  // arrival time of this sample, on the same clock as requestAnimationFrame
+  const ts=e.timeStamp;
+  const arrive=(typeof ts==='number'&&Math.abs(ts-now)<2000)?Math.min(ts,now):now;
+  pending.push([right,up,rr,dt,arrive]);
   if(pending.length>600)pending.splice(0,pending.length-600);
 }
 function goLive(){
   // first real sample: real sensors take over from the simulation
   sensorSeen=true;
   if(S.sim){$('simBtn').click();}
-  curPpm=LIVE_PPM; applyTuning(); if(W)W.reset();
+  curPxMm=SC.pxPerMm; applyTuning(); if(W)W.reset();
   $('startBox').style.display='none';
   setView('single');
   pushStatus();
@@ -383,81 +600,106 @@ function requestSensors(){
 $('startBtn').addEventListener('click',requestSensors);
 
 /* ---------- simulated shake (desktop / laptop) ---------- */
-const sim={t:0,phase:[0,0,0],f:[4.1,5.3,2.7]};
-// synthetic car/bus shake: a steady 4 Hz road vibration plus a small faster buzz
+const sim={t:0};
+// synthetic bumpy-road shake: about 4 Hz, 3.5-4 mm swing, plus a small faster buzz. Distances are real millimetres,
+// the phone mock is drawn at the true scale of a phone about 71.6 mm wide.
 $('simBtn').addEventListener('click',()=>{
   S.sim=!S.sim;
-  if(S.sim&&!sensorSeen){curPpm=PX_PER_M;applyTuning();}
+  if(S.sim&&!sensorSeen){curPxMm=mockPxMm();applyTuning();if(W)W.reset();}
+  if(!S.sim){curPxMm=SC.pxPerMm;applyTuning();}
   $('simBtn').setAttribute('aria-pressed',String(S.sim));
   $('simBtn').textContent=S.sim?'Stop simulated shake':'Simulate shake';
   pushStatus();
 });
+const mockPxMm=()=>phone.clientWidth/MOCK_MM;
 
 /* ---------- main loop ---------- */
-let lastT=performance.now();
-let lastVis=0;
+let lastT=performance.now(), lastVis=0, frameDt=1/60;
+const hist=[];           // last second of estimated device displacement (mm), for the swing readout
+let simX=0,simY=0,simR=0;
+const phone2=$('phone2');
 function frame(now){
   const fdt=Math.min(0.05,(now-lastT)/1000); lastT=now;
-  // feed sensor samples
+  if(fdt>0.004)frameDt=frameDt*0.95+fdt*0.05;
   if(W){
-    while(pending.length){const p=pending.shift();W.step(p[0],p[1],p[2],p[3]);}
+    let age=0;
     if(S.sim){
-      // desktop simulation: a known 4 Hz road vibration (plus a small faster buzz).
-      // Its acceleration goes into the WASM core; the phone-frame mock is drawn at the
-      // known true position, so the text's on-screen motion shows how well the core cancels it.
+      pending.length=0;
+      const mp=mockPxMm();
+      if(Math.abs(mp-curPxMm)>0.01){curPxMm=mp;applyTuning();}
+      // desktop simulation: a known 4 Hz road vibration (plus a small faster buzz), in metres.
+      // Its acceleration goes into the WASM core; the phone-frame mock is drawn at the known true position,
+      // so the text's on-screen motion shows how well the core cancels it.
       sim.t+=fdt;
       const w=2*Math.PI;
-      const pos=t=>({
-        x:0.0022*Math.sin(w*4.0*t)+0.00025*Math.sin(w*8.3*t+1.1),
-        y:0.0026*Math.sin(w*4.15*t+2.1)+0.00025*Math.sin(w*8.7*t+0.4),
-        r:1.6*Math.sin(w*3.8*t+0.7)});
-      const acc=t=>({
-        ax:-(0.0022*Math.pow(w*4.0,2)*Math.sin(w*4.0*t)+0.00025*Math.pow(w*8.3,2)*Math.sin(w*8.3*t+1.1)),
-        ay:-(0.0026*Math.pow(w*4.15,2)*Math.sin(w*4.15*t+2.1)+0.00025*Math.pow(w*8.7,2)*Math.sin(w*8.7*t+0.4)),
-        rr:1.6*w*3.8*Math.cos(w*3.8*t+0.7)});
-      // the sensor sample the core sees is S.delay old by the time it reaches the screen
-      const a=acc(sim.t-S.delay), q=pos(sim.t);
+      // eases in over 1.5 s so the simulated phone starts from rest (zero velocity), like a real shake that begins
+      const env=t=>{const u=Math.min(1,Math.max(0,t/1.5));return u*u*(3-2*u);};
+      const pos=t=>{const e=env(t);return {
+        x:e*(0.0035*Math.sin(w*4.0*t)+0.0004*Math.sin(w*8.3*t+1.1)),
+        y:e*(0.0040*Math.sin(w*4.15*t+2.1)+0.0004*Math.sin(w*8.7*t+0.4)),
+        r:S.roll?e*1.6*Math.sin(w*3.8*t+0.7):0};};
+      const acc=t=>{const h=1e-3,a0=pos(t-h),b0=pos(t),c0=pos(t+h);   // exact second derivative of the position above
+        return {ax:(a0.x-2*b0.x+c0.x)/(h*h),ay:(a0.y-2*b0.y+c0.y)/(h*h),rr:(c0.r-a0.r)/(2*h)};};
+      // the sample the core sees is S.delay old by the time it reaches the screen
+      const a=acc(Math.max(0,sim.t-S.delay)), q=pos(sim.t);
       W.step(a.ax,a.ay,a.rr,fdt);
-      simX=q.x*PX_PER_M; simY=-q.y*PX_PER_M; simR=-q.r;
+      simX=q.x*1000*mp; simY=-q.y*1000*mp; simR=-q.r;
+      age=0;
     }else{
       sim.t=0;
       simX*=0.85;simY*=0.85;simR*=0.85;
+      while(pending.length){const p=pending.shift();W.step(p[0],p[1],p[2],p[3]);lastArrive=p[4];}
+      age=lastArrive?(now-lastArrive)/1000:0;
     }
+    // look-ahead: time from the newest sample to the moment this frame is visible = its age now + one frame
+    let h=0;
+    if(S.pred==='auto'&&(S.sim||(lastArrive&&age<0.3)))h=Math.min(0.06,Math.max(0,age))+frameDt;
+    if(S.sim||(lastArrive&&age<0.3))h+=S.extra/1000;
+    D.horizon=Math.max(0,h);
+    W.predict(D.horizon);
+    hist.push([now,W.estRightMm(),W.estUpMm()]);
+    while(hist.length&&now-hist[0][0]>1000)hist.shift();
   }
   render();
   if(now-lastVis>100){lastVis=now;updateReadout();}
   requestAnimationFrame(frame);
 }
-let simX=0,simY=0,simR=0;
-const phone2=$('phone2');
-// offsets are computed in CSS px for a 340 px-wide phone mock; scale for smaller mocks
-function unitScale(){return Math.min(1,phone.clientWidth/340);}
 function render(){
   if(!W)return;
-  const sc=S.sim?unitScale():1;
-  const wx=W.offsetX()*sc, wy=W.offsetY()*sc, wr=W.offsetRoll(), wf=W.fontScale();
+  const wx=W.offsetX(), wy=W.offsetY(), wr=W.offsetRoll(), wf=W.fontScale();
   const leftOn=S.view==='compare'?true:S.stab;
   const ox=leftOn?wx:0, oy=leftOn?wy:0, r=leftOn?wr:0, f=leftOn?wf:1;
   layer.style.transform='translate3d('+ox.toFixed(2)+'px,'+oy.toFixed(2)+'px,0) rotate('+r.toFixed(3)+'deg) scale('+f.toFixed(3)+')';
-  const pt='translate3d('+(simX*sc).toFixed(2)+'px,'+(simY*sc).toFixed(2)+'px,0) rotate('+simR.toFixed(3)+'deg)';
+  const pt='translate3d('+simX.toFixed(2)+'px,'+simY.toFixed(2)+'px,0) rotate('+simR.toFixed(3)+'deg)';
   phone.style.transform=pt;
   if(S.view==='compare')phone2.style.transform=pt;
 }
+const mmStr=v=>(v>=0?'+':'−')+Math.abs(v).toFixed(1);
+function words(x,y,pos,neg){   // pos/neg: [x-positive word, x-negative word, y-positive, y-negative]
+  const f=(v,p,n)=>Math.abs(v)<0.05?'0.0 mm':Math.abs(v).toFixed(1)+' mm '+(v>=0?p:n);
+  return f(x,pos[0],pos[1])+', '+f(y,neg[0],neg[1]);
+}
 function updateReadout(){
   if(!W)return;
-  $('roShake').textContent=W.shakeRms().toFixed(2)+' m/s²';
-  const ox=S.stab?W.offsetX():0, oy=S.stab?W.offsetY():0;
-  $('roOff').textContent=ox.toFixed(1)+', '+oy.toFixed(1)+' px';
-  $('roRoll').textContent=(S.stab?W.offsetRoll():0).toFixed(1)+'°';
-  $('roDx').textContent=W.estRightMm().toFixed(1)+' mm';
-  $('roDy').textContent=W.estUpMm().toFixed(1)+' mm';
-  $('roRate').textContent=S.sim?'simulated':(D.hz?Math.round(D.hz)+' Hz':'—');
+  const ex=W.estRightMm(), ey=W.estUpMm();
+  $('roMove').textContent=words(ex,ey,['right','left'],['up','down']);
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+  for(const h of hist){x0=Math.min(x0,h[1]);x1=Math.max(x1,h[1]);y0=Math.min(y0,h[2]);y1=Math.max(y1,h[2]);}
+  $('roSwing').textContent=hist.length?'x '+(x1-x0).toFixed(1)+' mm × y '+(y1-y0).toFixed(1)+' mm':'—';
+  const on=S.view==='compare'?true:S.stab;
+  const ox=on?W.offsetX():0, oy=on?W.offsetY():0;
+  $('roShift').textContent=on
+    ? words(ox/curPxMm,-oy/curPxMm,['right','left'],['up','down'])+'  ('+mmStr(ox)+', '+mmStr(oy)+' px)'
+    : 'Off: text not moved';
+  $('roScale').textContent=curPxMm.toFixed(2)+' px/mm · '+(S.sim?'simulation mock (true scale of a '+MOCK_MM+' mm wide phone)':SC.source);
+  $('roPred').textContent=S.pred==='auto'||S.extra?(D.horizon*1000).toFixed(0)+' ms'+(S.pred==='auto'?' (age of newest sample + one '+(frameDt*1000).toFixed(1)+' ms frame':' (extra only')+(S.extra?(S.extra>0?' + ':' − ')+Math.abs(S.extra)+' ms':'')+')':'off';
+  $('roStill').textContent=(W.isStill()?'held still':'moving')+' · '+W.shakeRms().toFixed(2)+' m/s²';
 }
 function pushStatus(){
   const el=$('status');
   let src;
   if(S.sim) src='Simulated shake is driving the phone frame.';
-  else if(sensorSeen) src='<b>Live motion sensors are driving the text.</b> Shake the phone and watch the Sensor check card.';
+  else if(sensorSeen) src='<b>Live motion sensors are driving the text.</b> Shake the phone sideways and watch the Physical readout.';
   else if(permState==='denied') src='Motion access was declined. Reload and allow it, or use Simulate shake.';
   else if(permState==='unsupported') src='This browser has no motion sensor API. Use Simulate shake.';
   else if(permState==='nosignal') src='Permission was granted but no motion events arrived. On iPhone check Settings › Safari › Motion & Orientation Access (older iOS), then reload and tap Tap to start again.';
@@ -486,8 +728,8 @@ function updateDiag(){
   if(W){
     const on=S.view==='compare'?true:S.stab;
     $('dOff').textContent=(on?W.offsetX():0).toFixed(1)+', '+(on?W.offsetY():0).toFixed(1)+' px · '+(on?W.offsetRoll():0).toFixed(1)+'°';
-    $('dGate').textContent=(on?'Stabilized':'OFF (text not moved)')+' · '+W.gateActive().toFixed(2);
-    $('dPpm').textContent=Math.round(curPpm)+' · '+W.shakeRms().toFixed(2)+' m/s² (threshold '+S.thr.toFixed(2)+')';
+    $('dGate').textContent=(on?'Stabilized':'OFF (text not moved)')+' · '+(W.isStill()?'held still':'moving');
+    $('dPpm').textContent=curPxMm.toFixed(2)+' px/mm · '+W.biasRight().toFixed(3)+', '+W.biasUp().toFixed(3);
   }
   $('dCss').textContent=layer.style.transform||'none';
   let v;
@@ -495,25 +737,31 @@ function updateDiag(){
   if(!D.events)v=permState==='granted'||permState==='nosignal'?'No events yet. Nothing is arriving from the sensors.':'No events yet. Tap Tap to start.';
   else if(age>1500)v='Events stopped '+Math.round(age/1000)+' s ago.';
   else if(!W)v='Events are arriving. Loading WebAssembly…';
-  else v='Events are arriving at '+Math.round(D.hz)+' Hz. Offset applied right now: '+W.offsetX().toFixed(1)+', '+W.offsetY().toFixed(1)+' px (shake level '+W.shakeRms().toFixed(2)+' m/s²; compensation starts above the threshold).';
+  else v='Events are arriving at '+Math.round(D.hz)+' Hz. Offset applied right now: '+W.offsetX().toFixed(1)+', '+W.offsetY().toFixed(1)+' px. Device moved '+W.estRightMm().toFixed(1)+' mm right, '+W.estUpMm().toFixed(1)+' mm up.';
   $('dVerdict').textContent=v;
 }
 setInterval(updateDiag,250);
 setView('compare');
+setMode('auto');
+applyScale();
 if(new URLSearchParams(location.search).get('sim')==='1'||matchMedia('(hover:hover) and (pointer:fine)').matches){$('simBtn').click();}
 requestAnimationFrame(frame);
 
 /* ---------- one popout style ---------- */
 const POPS={
- gain:'The patent’s “dampening factor”: it deliberately compensates less than the full detected motion, because the user’s own brain and body also compensate, and a display that moves a little can feel better than one that fights every jolt. 100% applies the full estimated shift.',
- cutoff:'High-pass cutoff. Motion slower than this (gravity, slow hand movement, tilting the phone) is treated as intended and ignored. Higher values follow only quicker shakes; too high and real shake is filtered out.',
- thr:'Motion threshold. Below this shake level no compensation is applied, so small sensor noise doesn’t move the text. It switches off again at 60% of this level (hysteresis).',
- ret:'How quickly the estimated position and roll decay back to zero. Shorter limits drift but also shrinks the correction for slower shakes.',
- delay:'Simulation only; it models the time a real phone takes to read the sensor, run the math and draw a frame (often 30–50 ms). At 4 Hz this filter chain happens to lead the motion by about 12–35 ms, which is why about 33 ms of delay cancels best, 0 ms cancels poorly, and 100 ms makes it worse. The patent lists latency effects among its tuning parameters.',
- diag:'Shows whether motion data is really arriving. Events received should climb while the phone is awake. Field in use is acceleration (gravity already removed) or, when the phone does not give that, accelerationIncludingGravity with this page’s own high-pass filter. Raw magnitude is about 0 when still (acceleration) or about 9.8 (including gravity).',
- dir:'iPhone and iPad (Safari and Chrome on iOS) report acceleration with the opposite sign to the W3C spec and Android, so Auto flips it on iOS. If the text moves WITH your hand instead of against it, switch to the other setting.',
- font:'The patent also covers enlarging text or UI elements while motion is detected. This adds up to 12% text size while the threshold gate is open.',
- readout:'Shake is the RMS of the high-passed acceleration over about 0.25 s. Estimated shift is the double-integrated displacement in screen directions. Offset applied is what moves the text layer (0 when Off).'
+ gain:'Manual mode only. 100% shifts the text by exactly the measured device movement. The patent’s “dampening factor” deliberately compensates less (about 50% is suggested) because the user’s own body also compensates. Physical (auto) always uses 100%.',
+ thr:'Manual mode only. When the acceleration varies by less than this (the phone is held still), velocity is set to zero, the text recenters within about 0.3 s, and the sensor offset is re-learned. It also leaves sensor noise from moving the text when nothing is happening. Shakes smaller than a few times this level are not compensated.',
+ bias:'Manual mode only. A constant error in acceleration, such as a small sensor offset, would make a double integral run away. This time constant sets how fast that constant part (and any wrong velocity) is forgotten. Shorter forgets faster but shifts the phase of slow shakes more; 1 s changes a 4 Hz shake’s timing by about 5°.',
+ ret:'How quickly the text eases back to the center after the phone has drifted away from where it started. Double integration can only track short, quick movements; this is the slow safety valve. Longer follows slower shakes more accurately but takes longer to recover; shorter recovers faster but cancels slow movement less.',
+ scale:'How many CSS pixels fit in one millimetre of your screen. The text shift in px is the measured millimetres times this number, so it has to be right. Priority: your card calibration, then the iPhone table (matched on screen.width, screen.height and devicePixelRatio, densities from Apple’s tech specs), then an assumed typical phone, which is labelled as an assumption. Display Zoom on iPhone changes the reported size; calibrate if you use it.',
+ mode:'Physical (auto) uses fixed, physically meaningful settings: gain 100%, automatic latency look-ahead, and no tuning needed. Manual unlocks the advanced controls.',
+ pred:'The text is positioned for the moment the frame is visible. Auto looks ahead by the time since the newest sensor event plus one display frame, using the estimated velocity and acceleration. It cannot see the delay inside the phone before the event reaches the page (not measurable from a web page), so Extra look-ahead lets you add to it. If the text lags behind the phone at 4–6 Hz, try adding 10–30 ms; if it leads, subtract.',
+ maxmm:'Manual mode only. The largest text shift allowed, in millimetres (shown as px at your screen scale). Real shakes of a few millimetres stay inside it; a sustained push such as braking is cut off here instead of flinging the text away.',
+ delay:'Simulation only; it models the time a real phone takes to read the sensor, run the math and draw a frame. The simulated phone is drawn where it really is, while the stabilizer only sees the sensor sample that is this old, plus the look-ahead above.',
+ diag:'Shows whether motion data is really arriving. Events received should climb while the phone is awake. Field in use is acceleration (gravity already removed) or, when the phone does not give that, accelerationIncludingGravity, where the estimator removes gravity as a slow bias. Raw magnitude is about 0 when still (acceleration) or about 9.8 (including gravity).',
+ dir:'iPhone and iPad (Safari and Chrome on iOS) report acceleration with the opposite sign to the W3C spec and Android, so Auto flips it on iOS. If the text moves WITH your hand instead of against it, switch to the other setting. Device moved → in the Physical readout should say “right” when you move the phone to the right.',
+ font:'The patent also covers enlarging text or UI elements while motion is detected. This adds up to 12% text size while the phone is moving (not held still).',
+ readout:'Device moved is the estimated displacement from where it started, in the screen’s directions after rotating by the screen orientation. Swing is the range over the last second. Text shifted by is the opposite distance in mm, with the CSS px that produces at the scale shown. In Physical (auto) the text shift equals the device movement, opposite direction (including the look-ahead).'
 };
 const pop=$('pop'); let popFor=null;
 function showPop(btn){
