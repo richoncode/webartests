@@ -92,6 +92,12 @@ node wasm/replay-recording.mjs recording.txt
 
 It accepts the plain text or the compressed variant (and chat quoting such as leading `> `). It feeds the recorded raw events through the WebAssembly core twice, once in "Shake + move detect (new)" and once in "Previous (v180)", with the settings and limits from the recording, and prints for each: offset rms, slow drift of the offset, the share of time the offset was in the knee/limit zone, and move-detector firings. It then checks that the core reproduces the page's recorded outputs for the algorithm that was recorded and reports the mismatch.
 
+## Slow-drift guard in the new mode (from the first real iPhone recording)
+
+A real 4 Hz hand shake recorded on an iPhone (`wasm/fixtures/iphone-rec1-v180.txt.gz`) showed the pinning is estimator drift, not real slow hand motion: 94% of the acceleration energy is at 3-6 Hz, but the position estimate carried far more slow content (below 0.3 Hz, tens of mm unclamped) than the shake itself, because small slow acceleration errors (gravity separation, bias tracker ripple) are integrated twice. In **Shake + move detect (new)** the core now subtracts a slow low-pass (two 0.3 s stages) from the position estimate, but only once that slow part exceeds 1.5 mm (full effect at 4 mm), so ordinary shakes are untouched. **Previous (v180)** is unchanged.
+
+`node wasm/real-recording.test.mjs` replays the real recording: v180 must reproduce the page, and the new mode must stay out of the limit zone much more than v180.
+
 ## Build and test
 Rebuild (AssemblyScript 0.28.x):
 
