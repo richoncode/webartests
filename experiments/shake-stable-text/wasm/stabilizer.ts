@@ -164,6 +164,151 @@ function runStep1(v: f64, dt: f64): bool {
   else if (sv != 0) { rT1 += dt; rE1 += Math.abs(v) * dt; }
   return sv != 0 && ((rT1 > INTENT_RUN_S && rE1 > INTENT_RUN_MIN_M) || (rE1 > INTENT_BIG_M && fc1 < FLIPS_MAX));
 }
+let clampFlags: i32 = 0;
+// state snapshot for recordings: lets the replay tool start the core from the exact state the page had when Record was tapped
+const STATE_N: i32 = 66;
+export function stateCount(): i32 { return STATE_N; }
+export function stateGet(i: i32): f64 {
+  switch (i) {
+    case 0: return <f64>m0;
+    case 1: return <f64>m1;
+    case 2: return <f64>var2;
+    case 3: return <f64>b0;
+    case 4: return <f64>b1;
+    case 5: return <f64>bs0;
+    case 6: return <f64>bs1;
+    case 7: return <f64>a0;
+    case 8: return <f64>a1;
+    case 9: return <f64>pa0;
+    case 10: return <f64>pa1;
+    case 11: return <f64>v0;
+    case 12: return <f64>v1;
+    case 13: return <f64>p0;
+    case 14: return <f64>p1;
+    case 15: return <f64>primed;
+    case 16: return <f64>age;
+    case 17: return <f64>still;
+    case 18: return <f64>stillFor;
+    case 19: return <f64>active;
+    case 20: return <f64>roll;
+    case 21: return <f64>mode;
+    case 22: return <f64>intent;
+    case 23: return <f64>intentT;
+    case 24: return <f64>calmT;
+    case 25: return <f64>vi0;
+    case 26: return <f64>vi1;
+    case 27: return <f64>fs0;
+    case 28: return <f64>fs1;
+    case 29: return <f64>fc0;
+    case 30: return <f64>fc1;
+    case 31: return <f64>rs0;
+    case 32: return <f64>rT0;
+    case 33: return <f64>rE0;
+    case 34: return <f64>rs1;
+    case 35: return <f64>rT1;
+    case 36: return <f64>rE1;
+    case 37: return <f64>lp0;
+    case 38: return <f64>lp1;
+    case 39: return <f64>hfVar;
+    case 40: return <f64>resumeT;
+    case 41: return <f64>pe0;
+    case 42: return <f64>pe1;
+    case 43: return <f64>dbgCode;
+    case 44: return <f64>dbgN;
+    case 45: return <f64>vetoN;
+    case 46: return <f64>dbgA;
+    case 47: return <f64>dbgB;
+    case 48: return <f64>dbgC;
+    case 49: return <f64>vetoHf;
+    case 50: return <f64>vetoRun;
+    case 51: return <f64>endCode;
+    case 52: return <f64>endA;
+    case 53: return <f64>endB;
+    case 54: return <f64>endC;
+    case 55: return <f64>g;
+    case 56: return <f64>o0;
+    case 57: return <f64>o1;
+    case 58: return <f64>t0x;
+    case 59: return <f64>t0y;
+    case 60: return <f64>outX;
+    case 61: return <f64>outY;
+    case 62: return <f64>outRoll;
+    case 63: return <f64>outFont;
+    case 64: return <f64>lastShake;
+    case 65: return <f64>clampFlags;
+  }
+  return 0; }
+export function stateSet(i: i32, x: f64): void {
+  switch (i) {
+    case 0: m0 = x; break;
+    case 1: m1 = x; break;
+    case 2: var2 = x; break;
+    case 3: b0 = x; break;
+    case 4: b1 = x; break;
+    case 5: bs0 = x; break;
+    case 6: bs1 = x; break;
+    case 7: a0 = x; break;
+    case 8: a1 = x; break;
+    case 9: pa0 = x; break;
+    case 10: pa1 = x; break;
+    case 11: v0 = x; break;
+    case 12: v1 = x; break;
+    case 13: p0 = x; break;
+    case 14: p1 = x; break;
+    case 15: primed = x != 0; break;
+    case 16: age = x; break;
+    case 17: still = x != 0; break;
+    case 18: stillFor = x; break;
+    case 19: active = x; break;
+    case 20: roll = x; break;
+    case 21: mode = <i32>x; break;
+    case 22: intent = x != 0; break;
+    case 23: intentT = x; break;
+    case 24: calmT = x; break;
+    case 25: vi0 = x; break;
+    case 26: vi1 = x; break;
+    case 27: fs0 = x; break;
+    case 28: fs1 = x; break;
+    case 29: fc0 = x; break;
+    case 30: fc1 = x; break;
+    case 31: rs0 = x; break;
+    case 32: rT0 = x; break;
+    case 33: rE0 = x; break;
+    case 34: rs1 = x; break;
+    case 35: rT1 = x; break;
+    case 36: rE1 = x; break;
+    case 37: lp0 = x; break;
+    case 38: lp1 = x; break;
+    case 39: hfVar = x; break;
+    case 40: resumeT = x; break;
+    case 41: pe0 = x; break;
+    case 42: pe1 = x; break;
+    case 43: dbgCode = <i32>x; break;
+    case 44: dbgN = <i32>x; break;
+    case 45: vetoN = <i32>x; break;
+    case 46: dbgA = x; break;
+    case 47: dbgB = x; break;
+    case 48: dbgC = x; break;
+    case 49: vetoHf = x; break;
+    case 50: vetoRun = x; break;
+    case 51: endCode = <i32>x; break;
+    case 52: endA = x; break;
+    case 53: endB = x; break;
+    case 54: endC = x; break;
+    case 55: g = x; break;
+    case 56: o0 = x; break;
+    case 57: o1 = x; break;
+    case 58: t0x = x; break;
+    case 59: t0y = x; break;
+    case 60: outX = x; break;
+    case 61: outY = x; break;
+    case 62: outRoll = x; break;
+    case 63: outFont = x; break;
+    case 64: lastShake = x; break;
+    case 65: clampFlags = <i32>x; break;
+  } }
+// state order: m0 m1 var2 b0 b1 bs0 bs1 a0 a1 pa0 pa1 v0 v1 p0 p1 primed age still stillFor active roll mode intent intentT calmT vi0 vi1 fs0 fs1 fc0 fc1 rs0 rT0 rE0 rs1 rT1 rE1 lp0 lp1 hfVar resumeT pe0 pe1 dbgCode dbgN vetoN dbgA dbgB dbgC vetoHf vetoRun endCode endA endB endC g o0 o1 t0x t0y outX outY outRoll outFont lastShake clampFlags
+export function clampFlagsOut(): f64 { return <f64>clampFlags; }
 function clearShakeEstimate(): void {
   v0 = 0; v1 = 0; p0 = 0; p1 = 0; pa0 = a0; pa1 = a1; roll = 0;
   rs0 = 0; rT0 = 0; rE0 = 0; rs1 = 0; rT1 = 0; rE1 = 0;
@@ -313,11 +458,17 @@ export function predict(horizon: f64): void {
     tx = limX(-gain * x * 1000.0 * pxPerMm);
     ty = limY(gain * y * 1000.0 * pxPerMm);
   }
-  let ox: f64 = o0 + g * (tx - t0x), oy: f64 = o1 + g * (ty - t0y);
+  const ux: f64 = o0 + g * (tx - t0x), uy: f64 = o1 + g * (ty - t0y);
   // final guard: never beyond the limits (the look-ahead delta is added after the knee)
   const mr: f64 = capPx(limR), ml: f64 = capPx(limL), md: f64 = capPx(limD), mu: f64 = capPx(limU);
+  let ox: f64 = ux, oy: f64 = uy;
   ox = ox > mr ? mr : (ox < -ml ? -ml : ox);
   oy = oy > md ? md : (oy < -mu ? -mu : oy);
+  clampFlags = 0;
+  if (ux > 0.6 * mr || -ux > 0.6 * ml) clampFlags |= 1;       // bit 0: x offset in the soft-knee / limit zone (before the hard guard)
+  if (uy > 0.6 * md || -uy > 0.6 * mu) clampFlags |= 2;       // bit 1: y offset in the soft-knee / limit zone
+  if (ox != ux) clampFlags |= 4;                              // bit 2: x hard guard acted
+  if (oy != uy) clampFlags |= 8;                              // bit 3: y hard guard acted
   outX = ox; outY = oy;
   const rl: f64 = gain * roll * g;
   outRoll = rollOn ? (rl > maxRollDeg ? maxRollDeg : (rl < -maxRollDeg ? -maxRollDeg : rl)) : 0.0;
