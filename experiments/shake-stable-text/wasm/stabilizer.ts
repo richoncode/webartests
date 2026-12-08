@@ -7,12 +7,15 @@
 //   gravity-free acceleration (m/s^2, screen frame) -> bias removal -> double integration -> metres
 //   metres * 1000 * (CSS px per mm) -> px; text offset = -gain * displacement (gain 1.0 = exact)
 //
+// MODES: mode 0 = shake + move detect (below); mode 1 = "previous (v180)": the PR #180 estimator (velocity/position clamps, no move detection) plus the edge limits.
+//
 // SHAKE vs INTENTIONAL MOTION. Shakes are short, back-and-forth movements a few mm wide. A big or long
 // one-directional move (the user moving the phone on purpose) must NOT be followed. Any linear estimator
 // that is high-passed to reject drift undershoots after a move (a second-order high-pass crosses zero after a
 // step; here: the 1 s bias tracker and the velocity leak), so the text would be thrown to the other side when
-// the move stops. Instead the core detects intentional motion on the estimated velocity (one direction for
-// more than 0.3 s, or more than 12 mm in one direction) and then:
+// the move stops. Instead the core detects intentional motion on the estimated velocity: one direction for
+// more than 0.3 s with a few mm of travel, AND not a vigorous oscillation (see the shake-energy veto below). Peak size alone never counts:
+// a hard 3-6 Hz hand shake has half-swings of 10-20 mm, but its velocity reverses every 80-170 ms. Then:
 //   - freezes and zeroes the shake estimate (so nothing can rebound later),
 //   - lets the text offset ease to 0 along an exponential (monotonic, critically damped, no overshoot),
 //   - watches the velocity with a separate slow-leak tracker until the phone has stopped (or 6 s), waits,
@@ -41,8 +44,20 @@ let zuptTau: f64 = 0.1;        // s: how fast velocity is pulled to 0 while the 
 let limL: f64 = 1.0e9, limR: f64 = 1.0e9, limU: f64 = 1.0e9, limD: f64 = 1.0e9;   // px the text may move left/right/up/down
 
 const INTENT_RUN_S: f64 = 0.30;        // one-directional velocity for this long (with at least INTENT_RUN_MIN_M of travel)
-const INTENT_RUN_MIN_M: f64 = 0.0025;
-const INTENT_BIG_M: f64 = 0.012;       // or this much one-directional travel
+const INTENT_RUN_MIN_M: f64 = 0.003;
+const INTENT_BIG_M: f64 = 0.012;       // one-direction travel that also counts, but only if the velocity has not been reversing (see flips)
+const FLIP_V: f64 = 0.03;              // m/s: velocity must pass this on the other side to count as a reversal
+const FLIP_TAU: f64 = 0.5;             // s: reversals are counted over about this window
+const FLIPS_MAX: f64 = 1.6;            // a shake reverses every 80-170 ms (3+ counts in the window); a move reverses at most once
+const HF_TAU: f64 = 0.4;               // s: window of the shake-energy measure
+const HF_LP_TAU: f64 = 0.08;           // s: acceleration minus its 2 Hz low-pass = the oscillating part
+const HF_VETO: f64 = 0.5;              // m/s^2 rms of the oscillating part: above this a run is a shake, not a deliberate move
+const HF_RESUME: f64 = 0.5;            // m/s^2: oscillation this strong for HF_RESUME_S ends a deliberate-move state at once
+const HF_RESUME_S: f64 = 0.15;
+const WARMUP_S: f64 = 1.5;             // s after reset before the detector may fire
+let VIG_LO: f64 = 0.8, VIG_HI: f64 = 2.0, VIG_VLEAK: f64 = 0.7, VIG_PLEAK: f64 = 0.85;
+export function tuneVig(lo: f64, hi: f64, vleak: f64, pleak: f64): void { VIG_LO = lo; VIG_HI = hi; VIG_VLEAK = vleak; VIG_PLEAK = pleak; }
+function clamp01(x: f64): f64 { return x < 0 ? 0 : (x > 1 ? 1 : x); }
 const V_DEADBAND: f64 = 0.008;         // m/s: below this the velocity counts as zero for run tracking
 const EASE_S: f64 = 0.25;              // s: time constant of the ease to center during/after intentional motion
 const FADE_IN_S: f64 = 0.35;           // s: compensation fades back in after intentional motion
@@ -66,11 +81,19 @@ let active: f64 = 0;
 let roll: f64 = 0;
 
 // intentional-motion state
+let mode: i32 = 0;                 // 0 = shake + move detect, 1 = previous (v180) + edge limits
 let intent: bool = false;
 let intentT: f64 = 0, calmT: f64 = 0;
 let vi0: f64 = 0, vi1: f64 = 0;                 // velocity tracker used only while intent is true
+let fs0: f64 = 0, fs1: f64 = 0, fc0: f64 = 0, fc1: f64 = 0;   // velocity reversal tracking (sign state, decaying count)
 let rs0: f64 = 0, rT0: f64 = 0, rE0: f64 = 0;   // one-directional run tracking, axis 0
 let rs1: f64 = 0, rT1: f64 = 0, rE1: f64 = 0;   // axis 1
+let lp0: f64 = 0, lp1: f64 = 0, hfVar: f64 = 0, resumeT: f64 = 0;   // oscillation-energy measure
+let pe0: f64 = 0, pe1: f64 = 0;                 // estimate shown in the readouts while the shake estimate is cleared
+let dbgCode: i32 = 0, dbgN: i32 = 0, vetoN: i32 = 0;   // last time the detector fired (code), how many times it fired, how many runs the shake-energy veto stopped
+let dbgA: f64 = 0, dbgB: f64 = 0, dbgC: f64 = 0, vetoHf: f64 = 0, vetoRun: f64 = 0;
+let endCode: i32 = 0;
+let endA: f64 = 0, endB: f64 = 0, endC: f64 = 0;
 let g: f64 = 1.0;                               // 0 during intent, fades back to 1 afterwards
 let o0: f64 = 0, o1: f64 = 0;                   // smoothed offset px (x right, y down)
 let t0x: f64 = 0, t0y: f64 = 0;                 // target offset at zero look-ahead (from the last step)
@@ -82,6 +105,7 @@ export function reset(): void {
   m0 = 0; m1 = 0; var2 = 0; b0 = 0; b1 = 0; bs0 = 0; bs1 = 0; a0 = 0; a1 = 0; pa0 = 0; pa1 = 0;
   v0 = 0; v1 = 0; p0 = 0; p1 = 0; primed = false; age = 0; still = true; stillFor = 0; active = 0; roll = 0;
   intent = false; intentT = 0; calmT = 0; vi0 = 0; vi1 = 0;
+  fs0 = 0; fs1 = 0; fc0 = 0; fc1 = 0; lp0 = 0; lp1 = 0; hfVar = 0; resumeT = 0; pe0 = 0; pe1 = 0; dbgCode = 0; endCode = 0; endA = 0; endB = 0; endC = 0; dbgN = 0; vetoN = 0; dbgA = 0; dbgB = 0; dbgC = 0; vetoHf = 0; vetoRun = 0;
   rs0 = 0; rT0 = 0; rE0 = 0; rs1 = 0; rT1 = 0; rE1 = 0; g = 1.0; o0 = 0; o1 = 0; t0x = 0; t0y = 0;
   outX = 0; outY = 0; outRoll = 0; outFont = 1; lastShake = 0;
 }
@@ -92,6 +116,12 @@ export function configure(
 ): void {
   gain = gain_; returnSec = returnSec_; stillThr = stillThr_; biasTau = biasTau_;
   maxPx = maxPx_; pxPerMm = pxPerMm_; rollOn = rollOn_; fontOn = fontOn_;
+}
+
+export function setMode(m: i32): void {
+  if (m == mode) return;
+  mode = m; intent = false; vi0 = 0; vi1 = 0; calmT = 0; resumeT = 0; pe0 = 0; pe1 = 0; g = 1.0; v0 = 0; v1 = 0; p0 = 0; p1 = 0; o0 = 0; o1 = 0;
+  rs0 = 0; rT0 = 0; rE0 = 0; rs1 = 0; rT1 = 0; rE1 = 0;
 }
 
 // how far (px) the text block may move: left, right, up, down (distance from the block to its frame edge)
@@ -112,17 +142,27 @@ function capPx(m: f64): f64 { return m < maxPx ? m : maxPx; }
 function limX(x: f64): f64 { return knee(x, capPx(x > 0 ? limR : limL)); }       // x > 0: text moves right
 function limY(y: f64): f64 { return knee(y, capPx(y > 0 ? limD : limU)); }       // y > 0: text moves down
 
+function flipStep0(v: f64, dt: f64): void {
+  fc0 *= Math.exp(-dt / FLIP_TAU);
+  const sv: f64 = v > FLIP_V ? 1.0 : (v < -FLIP_V ? -1.0 : fs0);
+  if (sv != fs0) { if (fs0 != 0) fc0 += 1.0; fs0 = sv; }
+}
+function flipStep1(v: f64, dt: f64): void {
+  fc1 *= Math.exp(-dt / FLIP_TAU);
+  const sv: f64 = v > FLIP_V ? 1.0 : (v < -FLIP_V ? -1.0 : fs1);
+  if (sv != fs1) { if (fs1 != 0) fc1 += 1.0; fs1 = sv; }
+}
 function runStep0(v: f64, dt: f64): bool {
   const sv: f64 = v > V_DEADBAND ? 1.0 : (v < -V_DEADBAND ? -1.0 : 0.0);
   if (sv != rs0) { rs0 = sv; rT0 = 0; rE0 = 0; }
   else if (sv != 0) { rT0 += dt; rE0 += Math.abs(v) * dt; }
-  return sv != 0 && ((rT0 > INTENT_RUN_S && rE0 > INTENT_RUN_MIN_M) || rE0 > INTENT_BIG_M);
+  return sv != 0 && ((rT0 > INTENT_RUN_S && rE0 > INTENT_RUN_MIN_M) || (rE0 > INTENT_BIG_M && fc0 < FLIPS_MAX));
 }
 function runStep1(v: f64, dt: f64): bool {
   const sv: f64 = v > V_DEADBAND ? 1.0 : (v < -V_DEADBAND ? -1.0 : 0.0);
   if (sv != rs1) { rs1 = sv; rT1 = 0; rE1 = 0; }
   else if (sv != 0) { rT1 += dt; rE1 += Math.abs(v) * dt; }
-  return sv != 0 && ((rT1 > INTENT_RUN_S && rE1 > INTENT_RUN_MIN_M) || rE1 > INTENT_BIG_M);
+  return sv != 0 && ((rT1 > INTENT_RUN_S && rE1 > INTENT_RUN_MIN_M) || (rE1 > INTENT_BIG_M && fc1 < FLIPS_MAX));
 }
 function clearShakeEstimate(): void {
   v0 = 0; v1 = 0; p0 = 0; p1 = 0; pa0 = a0; pa1 = a1; roll = 0;
@@ -147,10 +187,24 @@ export function step(aRight: f64, aUp: f64, rollRate: f64, dt: f64): void {
   else if (spread < stillThr) { stillFor += dt; if (stillFor >= 0.25) still = true; }
   else { stillFor = 0; }
 
+  // oscillation energy: the part of the acceleration above about 2 Hz (acceleration minus its short low-pass), rms over about 0.4 s
+  const kl: f64 = 1.0 - Math.exp(-dt / HF_LP_TAU);
+  lp0 += kl * (aRight - lp0); lp1 += kl * (aUp - lp1);
+  const h0: f64 = aRight - lp0, h1: f64 = aUp - lp1;
+  hfVar += (h0 * h0 + h1 * h1 - hfVar) * (1.0 - Math.exp(-dt / HF_TAU));
+  const hfRms: f64 = Math.sqrt(hfVar);
+
+  // vigorous oscillation (new mode only): the mean of a hard, irregular shake wanders by far more than the shake is wide, so use
+  // a slower bias tracker (its ripple is smaller) and faster velocity/position leaks (the wander is slower than the shake band)
+  const vig: f64 = mode == 1 ? 0.0 : clamp01((hfRms - VIG_LO) / (VIG_HI - VIG_LO));
+  const biasTauE: f64 = biasTau * (1.0 + 2.0 * vig);
+  const vTauE: f64 = biasTau * (1.0 - VIG_VLEAK * vig);
+  const pTauE: f64 = returnSec * (1.0 - VIG_PLEAK * vig);
+
   // bias: relearn quickly while held still, track slowly while moving; frozen during intentional motion
   age += dt;
   if (!intent) {
-    let tb: f64 = still ? 0.5 : biasTau;
+    let tb: f64 = still ? 0.5 : biasTauE;
     if (age < 1.0 && tb > 0.25 + age) tb = 0.25 + age;                     // warm-up: learn the offset quickly at start
     const kb: f64 = 1.0 - Math.exp(-dt / tb);
     b0 += kb * ((still ? m0 : aRight) - b0);
@@ -160,29 +214,50 @@ export function step(aRight: f64, aUp: f64, rollRate: f64, dt: f64): void {
   }
   a0 = aRight - b0; a1 = aUp - b1;
 
-  if (!intent) {
+  if (!intent || mode == 1) {
     // double integration, trapezoid rule, with the small drift control
     const ov0: f64 = v0, ov1: f64 = v1;
-    const pk: f64 = Math.exp(-dt / returnSec);
-    const vk: f64 = Math.exp(-dt / biasTau);
+    const pk: f64 = Math.exp(-dt / pTauE);
+    const vk: f64 = Math.exp(-dt / vTauE);
     v0 = v0 * vk + 0.5 * (pa0 + a0) * dt;
     v1 = v1 * vk + 0.5 * (pa1 + a1) * dt;
     if (still && zuptTau > 0) { const z: f64 = Math.exp(-dt / zuptTau); v0 *= z; v1 *= z; }
     pa0 = a0; pa1 = a1;
+    if (mode == 1) {                          // previous (v180): anti-windup clamp on velocity, before position is updated
+      const vmax: f64 = 0.25;
+      v0 = v0 > vmax ? vmax : (v0 < -vmax ? -vmax : v0);
+      v1 = v1 > vmax ? vmax : (v1 < -vmax ? -vmax : v1);
+    }
     const pks: f64 = still ? Math.exp(-dt / 0.3) : pk;                       // recenter faster while held still
     p0 = p0 * pks + 0.5 * (ov0 + v0) * dt;
     p1 = p1 * pks + 0.5 * (ov1 + v1) * dt;
     roll = roll * pk + rollRate * dt;
     active += ((still ? 0.0 : 1.0) - active) * (1.0 - Math.exp(-dt / 0.2));
 
-    // intentional motion? one-directional velocity for too long, or too far
-    const i0: bool = runStep0(v0, dt), i1: bool = runStep1(v1, dt);
-    if (i0 || i1) {
-      intent = true; intentT = 0; calmT = 0;
-      vi0 = v0; vi1 = v1;
-      b0 = bs0; b1 = bs1;                      // forget the part of the move the fast bias tracker has already learned
-      a0 = aRight - b0; a1 = aUp - b1;
-      clearShakeEstimate();
+    if (mode == 1) {
+      const pmax: f64 = 1.5 * maxPx / (1000.0 * pxPerMm);
+      p0 = p0 > pmax ? pmax : (p0 < -pmax ? -pmax : p0);
+      p1 = p1 > pmax ? pmax : (p1 < -pmax ? -pmax : p1);
+    } else {
+      // intentional motion? one direction for more than 0.3 s with a few mm of travel -- unless it is a vigorous oscillation
+      flipStep0(v0, dt); flipStep1(v1, dt);
+      // not in the first 1.5 s: the bias is still being learned (warm-up) and the estimate is not trustworthy yet
+      const i0: bool = runStep0(v0, dt) && age >= WARMUP_S, i1: bool = runStep1(v1, dt) && age >= WARMUP_S;
+      if (i0 || i1) {
+        const big: bool = i0 ? (rE0 > INTENT_BIG_M && fc0 < FLIPS_MAX && !(rT0 > INTENT_RUN_S && rE0 > INTENT_RUN_MIN_M))
+                             : (rE1 > INTENT_BIG_M && fc1 < FLIPS_MAX && !(rT1 > INTENT_RUN_S && rE1 > INTENT_RUN_MIN_M));
+        if (!big && hfRms > HF_VETO) {            // a long one-direction run inside a vigorous oscillation: a shake, not a move
+          vetoN += 1; vetoHf = hfRms; vetoRun = i0 ? rT0 : rT1;
+          rs0 = 0; rT0 = 0; rE0 = 0; rs1 = 0; rT1 = 0; rE1 = 0;
+        } else {
+          intent = true; intentT = 0; calmT = 0; resumeT = 0;
+          dbgCode = big ? 5 : 1; dbgN += 1; dbgA = i0 ? rT0 : rT1; dbgB = (i0 ? rE0 : rE1) * 1000.0; dbgC = hfRms;
+          vi0 = v0; vi1 = v1; pe0 = p0; pe1 = p1;
+          b0 = bs0; b1 = bs1;                      // forget the part of the move the fast bias tracker has already learned
+          a0 = aRight - b0; a1 = aUp - b1;
+          clearShakeEstimate();
+        }
+      }
     }
   } else {
     // intentional motion: the shake estimate stays zero; track speed only to know when the phone has stopped
@@ -191,16 +266,28 @@ export function step(aRight: f64, aUp: f64, rollRate: f64, dt: f64): void {
     vi0 = vi0 * lk + 0.5 * (pa0 + a0) * dt;
     vi1 = vi1 * lk + 0.5 * (pa1 + a1) * dt;
     pa0 = a0; pa1 = a1;
+    const pl: f64 = Math.exp(-dt / 1.5);
+    pe0 = pe0 * pl + vi0 * dt; pe1 = pe1 * pl + vi1 * dt;      // readout only: where the phone is while the shake estimate is cleared
     const sp: f64 = Math.max(Math.abs(vi0), Math.abs(vi1));
     if (sp < CALM_V) calmT += dt; else calmT = 0;
-    if ((calmT >= CALM_S && intentT >= 0.25) || intentT > INTENT_MAX_S) {
-      intent = false; vi0 = 0; vi1 = 0; calmT = 0;
-      clearShakeEstimate(); still = false; stillFor = 0;
+    flipStep0(vi0, dt); flipStep1(vi1, dt);
+    if (hfRms > HF_RESUME && Math.max(fc0, fc1) >= 2.0) resumeT += dt; else resumeT = 0;     // oscillating again: energy AND repeated reversals (one deceleration is not a shake)
+    // over when the speed estimate is near 0, or when the acceleration has been flat (held still) for 0.25 s: a phone that is not
+    // accelerating needs no compensation, and the speed estimate alone can carry a few cm/s of error from the bias that was learned mid-move
+    const calm: bool = (calmT >= CALM_S && intentT >= 0.25) || (still && intentT >= 0.4);
+    const resumed: bool = resumeT >= HF_RESUME_S;
+    if (calm || resumed || intentT > INTENT_MAX_S) {
+      endCode = resumed ? 4 : (calm ? 2 : 3); endA = intentT; endB = sp; endC = hfRms;
+      intent = false; vi0 = 0; vi1 = 0; calmT = 0; resumeT = 0; pe0 = 0; pe1 = 0;
+      clearShakeEstimate();
+      if (still && !resumed) { b0 = m0; b1 = m1; a0 = aRight - b0; a1 = aUp - b1; pa0 = a0; pa1 = a1; }   // held still: the short mean IS the bias
+      else { still = false; stillFor = 0; }
+      if (resumed) { rs0 = 0; rs1 = 0; g = 0.5; }   // oscillation is back: compensate again right away
     }
   }
 
   // gate: 0 during intentional motion, fades back to 1 afterwards
-  if (intent) g = 0.0; else g += (1.0 - g) * (1.0 - Math.exp(-dt / FADE_IN_S));
+  if (mode == 1) g = 1.0; else if (intent) g = 0.0; else g += (1.0 - g) * (1.0 - Math.exp(-dt / FADE_IN_S));
 
   // text offset: follows the shake estimate exactly in shake mode (g = 1); eases to the target
   // along an exponential otherwise, which cannot overshoot
@@ -242,12 +329,28 @@ export function offsetY(): f64 { return outY; }
 export function offsetRoll(): f64 { return outRoll; }
 export function fontScale(): f64 { return outFont; }
 export function shakeRms(): f64 { return lastShake; }
-export function estRightMm(): f64 { return p0 * 1000.0; }
-export function estUpMm(): f64 { return p1 * 1000.0; }
-export function velRight(): f64 { return v0; }
-export function velUp(): f64 { return v1; }
+export function estRightMm(): f64 { return (intent ? pe0 : p0) * 1000.0; }     // still shows the phone's position while easing
+export function estUpMm(): f64 { return (intent ? pe1 : p1) * 1000.0; }
+export function velRight(): f64 { return intent ? vi0 : v0; }
+export function velUp(): f64 { return intent ? vi1 : v1; }
 export function biasRight(): f64 { return b0; }
 export function biasUp(): f64 { return b1; }
 export function isStill(): f64 { return still ? 1.0 : 0.0; }
 export function isIntent(): f64 { return intent ? 1.0 : 0.0; }
 export function gateValue(): f64 { return g; }
+// detector debug. Fired: code 1 = one direction for more than 0.3 s, 5 = more than 12 mm one way without velocity reversals.
+// Ended: code 2 = the phone stopped, 3 = 6 s limit, 4 = oscillation resumed (energy and repeated reversals).
+export function dbgFireCode(): f64 { return <f64>dbgCode; }
+export function dbgCount(): f64 { return <f64>dbgN; }
+export function dbgFire1(): f64 { return dbgA; }     // run length s
+export function dbgFire2(): f64 { return dbgB; }     // one-direction travel mm
+export function dbgFire3(): f64 { return dbgC; }     // shake energy (m/s^2 rms of the >2 Hz part) when it fired
+export function dbgEndCode(): f64 { return <f64>endCode; }
+export function dbgEnd1(): f64 { return endA; }      // how long the big-move state lasted, s
+export function dbgEnd2(): f64 { return endB; }      // speed estimate when it ended, m/s
+export function dbgEnd3(): f64 { return endC; }      // shake energy when it ended
+export function vetoCount(): f64 { return <f64>vetoN; }
+export function vetoShake(): f64 { return vetoHf; }
+export function vetoRunS(): f64 { return vetoRun; }
+export function shakeEnergy(): f64 { return Math.sqrt(hfVar); }
+export function curRunS(): f64 { return Math.max(rT0, rT1); }
