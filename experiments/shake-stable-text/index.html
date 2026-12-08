@@ -76,6 +76,11 @@ input[type=range]{width:100%;accent-color:#5b9bd5}
 .ro{background:#111;border:1px solid #2a2a2a;border-radius:10px;padding:8px}
 .ro span{display:block;font-size:11px;color:#8a8a8a;line-height:1.3}
 .ro b{display:block;font:600 14px/1.4 'SF Mono','Fira Code',monospace;color:#fff;white-space:nowrap}
+.diag{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.diag div{background:#111;border:1px solid #2a2a2a;border-radius:10px;padding:8px;min-width:0}
+.diag span{display:block;font-size:11px;color:#8a8a8a;line-height:1.3}
+.diag b{display:block;font:600 13px/1.4 'SF Mono','Fira Code',monospace;color:#fff;overflow-wrap:anywhere}
+@media(max-width:480px){.diag{grid-template-columns:1fr}}
 .status{font-size:13px;color:#aaa;margin-top:10px;min-height:3.9em}
 .status b{color:#fff}
 .note{font-size:14px;color:#bdbdbd}
@@ -158,6 +163,31 @@ footer code{font:12px 'SF Mono','Fira Code',monospace;color:#aaa}
       <div class="status" id="status">Waiting for motion sensors. On a laptop, use Simulate shake.</div>
     </div>
 
+    <div class="card" id="diagCard">
+  <h3>Sensor check <button class="info" type="button" data-pop="diag">i</button></h3>
+  <div class="diag" id="diag">
+    <div><span>Permission</span><b id="dPerm">not asked</b></div>
+    <div><span>Events received</span><b id="dEvents">0</b></div>
+    <div><span>Field in use</span><b id="dField">none</b></div>
+    <div><span>Raw accel x, y, z (m/s²)</span><b id="dRaw">—</b></div>
+    <div><span>Raw magnitude</span><b id="dMag">—</b></div>
+    <div><span>Event rate · interval as reported → dt used</span><b id="dRate">—</b></div>
+    <div><span>Screen angle · gyro · platform</span><b id="dEnv">—</b></div>
+    <div><span>Direction applied</span><b id="dDir">—</b></div>
+    <div><span>Offset applied to text (x, y px · roll °)</span><b id="dOff">—</b></div>
+    <div><span>Text layer CSS transform actually set</span><b id="dCss">—</b></div>
+    <div><span>Stabilized setting · gate (0 = below threshold)</span><b id="dGate">—</b></div>
+    <div><span>Scale used (CSS px per metre) · shake level</span><b id="dPpm">—</b></div>
+  </div>
+  <div class="ctl" style="margin-top:10px"><label><span>Direction <button class="info" type="button" data-pop="dir">i</button></span></label>
+    <div class="seg" id="dirSeg" role="group" aria-label="Direction">
+      <button type="button" data-dir="auto" aria-pressed="true">Auto</button>
+      <button type="button" data-dir="normal" aria-pressed="false">Normal</button>
+      <button type="button" data-dir="inv" aria-pressed="false">Inverted</button>
+    </div></div>
+  <div class="status" id="dVerdict"></div>
+</div>
+
     <div class="card">
       <h3>Tuning</h3>
       <div class="ctl">
@@ -180,7 +210,7 @@ footer code{font:12px 'SF Mono','Fira Code',monospace;color:#aaa}
         <label><span>Simulated sensor-to-screen delay <button class="info" type="button" data-pop="delay">i</button></span><output id="delayOut">33 ms</output></label>
         <input type="range" id="delay" min="0" max="100" step="1" value="33">
       </div>
-      <label class="chk"><input type="checkbox" id="rollChk" checked> Counter-rotate roll from the gyro</label>
+      <label class="chk"><input type="checkbox" id="rollChk"> Counter-rotate roll from the gyro (experimental)</label>
       <label class="chk"><input type="checkbox" id="fontChk"> Enlarge text while shaking <button class="info" type="button" data-pop="font">i</button></label>
     </div>
 
@@ -229,11 +259,14 @@ wasmReady.then(r=>{W=r.instance.exports;wasmModule=r.module;wasmState='ok';apply
  .catch(e=>{wasmState='error';$('status').textContent='WebAssembly failed to load: '+e.message;});
 
 /* ---------- settings ---------- */
-const S={gain:1,cutoff:0.5,thr:0.15,ret:1.0,roll:true,font:false,stab:true,sim:false,view:'compare',delay:0.033};
-const MAX_PX=60, PX_PER_M=9000;
+const S={gain:1,cutoff:0.5,thr:0.15,ret:1.0,roll:false,font:false,stab:true,sim:false,view:'compare',delay:0.033,dir:'auto'};
+const MAX_PX=60, PX_PER_M=9000;           // PX_PER_M: simulation scale (CSS px per metre of phone movement)
+// live mode: real phone screens are about 65 mm wide, so CSS px per metre = short screen side / 0.065
+const LIVE_PPM=Math.max(2000,Math.min(screen.width,screen.height)/0.065);
+let curPpm=PX_PER_M;
 function applyTuning(){
   if(!W)return;
-  W.configure(S.gain,S.cutoff,S.thr,S.ret,MAX_PX,PX_PER_M,S.roll,S.font);
+  W.configure(S.gain,S.cutoff,S.thr,S.ret,MAX_PX,curPpm,S.roll,S.font);
 }
 function bindRange(id,out,key,fmt){
   const el=$(id);
@@ -269,60 +302,83 @@ $('stabOff').addEventListener('click',()=>setStab(false));
 $('resetBtn').addEventListener('click',()=>{if(W)W.reset();});
 
 /* ---------- sensors ---------- */
+// iOS (Safari and Chrome on iOS both use WebKit) reports every acceleration with the opposite sign
+// to the W3C spec and to Android, and some versions report `interval` in seconds, not ms.
+const IS_IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const dirSign=()=>S.dir==='normal'?1:S.dir==='inv'?-1:(IS_IOS?-1:1);
 let sensorSeen=false, permState='idle';
-const rate={n:0,t0:0,hz:0};
-let useGrav=false; // use accelerationIncludingGravity when acceleration is null
+const pending=[];
+const D={events:0,field:'none',rx:0,ry:0,rz:0,mag:0,ivRaw:null,dt:0,hz:0,gyro:'no',angle:0,usedSign:1,lastEvt:0,emaDt:0,nulls:0};
+let lastEvtAt=0;
+function pick(e){
+  const a=e.acceleration, g=e.accelerationIncludingGravity;
+  if(a&&a.x!=null&&a.y!=null)return [a,'acceleration (no gravity)'];
+  if(g&&g.x!=null&&g.y!=null)return [g,'accelerationIncludingGravity (fallback; filter removes gravity)'];
+  return [null,'none'];
+}
 function onMotion(e){
-  let a=e.acceleration;
-  if(!a||a.x==null){a=e.accelerationIncludingGravity;useGrav=true;}
-  if(!a||a.x==null)return;
-  sensorSeen=true;
+  D.events++;
   const now=performance.now();
-  if(!rate.t0)rate.t0=now;
-  rate.n++;
-  if(now-rate.t0>1000){rate.hz=rate.n*1000/(now-rate.t0);rate.n=0;rate.t0=now;}
-  let dt=(e.interval||16.7)/1000; if(dt>0.1)dt=0.1;
+  if(lastEvtAt){const d=(now-lastEvtAt)/1000; if(d>0&&d<0.5){D.emaDt=D.emaDt?D.emaDt*0.9+d*0.1:d; D.hz=1/D.emaDt;}}
+  lastEvtAt=now; D.lastEvt=now;
+  const [a,field]=pick(e);
+  D.field=field;
+  D.ivRaw=e.interval;
+  D.gyro=(e.rotationRate&&e.rotationRate.alpha!=null)?'yes':'no';
+  if(!a){D.nulls++;return;}
+  D.rx=a.x;D.ry=a.y;D.rz=a.z==null?0:a.z;
+  D.mag=Math.hypot(a.x,a.y,a.z||0);
+  // dt: `interval` is ms per spec, but iOS can report seconds. Values under 1 are treated as seconds.
+  let dt=NaN;
+  if(typeof e.interval==='number'&&e.interval>0)dt=e.interval<1?e.interval:e.interval/1000;
+  if(!(dt>=0.002&&dt<=0.1)||(D.emaDt&&(dt>D.emaDt*3||dt<D.emaDt/3)))dt=D.emaDt||1/60;
+  dt=Math.min(0.1,Math.max(0.002,dt));
+  D.dt=dt;
+  if(!sensorSeen)goLive();
   // device -> screen coordinates (rotation of the screen relative to the device)
-  const ang=((screen.orientation&&screen.orientation.angle)||window.orientation||0)*Math.PI/180;
-  const c=Math.cos(ang), s=Math.sin(ang);
-  const ax=a.x||0, ay=a.y||0;
-  const right= ax*c + ay*s;
-  const up   = -ax*s + ay*c;   // screen up = device +y in portrait
+  const angDeg=(screen.orientation&&typeof screen.orientation.angle==='number')?screen.orientation.angle:(window.orientation||0);
+  D.angle=angDeg;
+  const ang=angDeg*Math.PI/180, c=Math.cos(ang), sn=Math.sin(ang);
+  const sg=dirSign(); D.usedSign=sg;
+  const ax=sg*a.x, ay=sg*a.y;
+  const right= ax*c + ay*sn;
+  const up   = -ax*sn + ay*c;   // screen up = device +y in portrait
   const rr=(e.rotationRate&&e.rotationRate.alpha!=null)?e.rotationRate.alpha:0; // deg/s about screen normal
   pending.push([right,up,rr,dt]);
+  if(pending.length>600)pending.splice(0,pending.length-600);
+}
+function goLive(){
+  // first real sample: real sensors take over from the simulation
+  sensorSeen=true;
+  if(S.sim){$('simBtn').click();}
+  curPpm=LIVE_PPM; applyTuning(); if(W)W.reset();
+  $('startBox').style.display='none';
+  setView('single');
+  pushStatus();
 }
 function attachSensors(){
+  window.removeEventListener('devicemotion',onMotion);
   window.addEventListener('devicemotion',onMotion,{passive:true});
 }
-const pending=[];
-
+function watchForSignal(){
+  setTimeout(()=>{if(!sensorSeen&&permState==='granted'){permState='nosignal';pushStatus();}},2500);
+}
 function requestSensors(){
   const DME=window.DeviceMotionEvent;
   if(!DME){permState='unsupported';pushStatus();return;}
   if(typeof DME.requestPermission==='function'){
-    DME.requestPermission().then(r=>{
+    // called directly inside the tap handler so iOS accepts it as a user gesture
+    let p;
+    try{p=DME.requestPermission();}catch(err){permState='error: '+err.message;pushStatus();return;}
+    permState='asking';pushStatus();
+    p.then(r=>{
       permState=(r==='granted')?'granted':'denied';
-      if(r==='granted')attachSensors();
-      afterStart();
-    }).catch(()=>{permState='denied';afterStart();});
+      if(r==='granted'){attachSensors();watchForSignal();}
+      pushStatus();
+    }).catch(err=>{permState='error: '+((err&&err.message)||err);pushStatus();});
   }else{
-    permState='granted';attachSensors();
-    setTimeout(()=>{if(!sensorSeen&&permState==='granted'){permState='nosignal';pushStatus();}},2500);
-    afterStart();
+    permState='granted';attachSensors();watchForSignal();pushStatus();
   }
-}
-function afterStart(){
-  if(permState==='granted'){
-    $('startBox').style.display='none';
-    // real sensors take over: stop the simulation so it doesn't add to real motion
-    if(S.sim&&sensorSeen){$('simBtn').click();setView('single');}
-    else if(S.sim){
-      // give the sensor a moment to deliver its first event
-      setTimeout(()=>{if(sensorSeen&&S.sim){$('simBtn').click();setView('single');}},1500);
-    }
-  }
-  else { $('startBtn').textContent='Sensors unavailable'; }
-  pushStatus();
 }
 $('startBtn').addEventListener('click',requestSensors);
 
@@ -331,6 +387,7 @@ const sim={t:0,phase:[0,0,0],f:[4.1,5.3,2.7]};
 // synthetic car/bus shake: a steady 4 Hz road vibration plus a small faster buzz
 $('simBtn').addEventListener('click',()=>{
   S.sim=!S.sim;
+  if(S.sim&&!sensorSeen){curPpm=PX_PER_M;applyTuning();}
   $('simBtn').setAttribute('aria-pressed',String(S.sim));
   $('simBtn').textContent=S.sim?'Stop simulated shake':'Simulate shake';
   pushStatus();
@@ -377,7 +434,7 @@ const phone2=$('phone2');
 function unitScale(){return Math.min(1,phone.clientWidth/340);}
 function render(){
   if(!W)return;
-  const sc=unitScale();
+  const sc=S.sim?unitScale():1;
   const wx=W.offsetX()*sc, wy=W.offsetY()*sc, wr=W.offsetRoll(), wf=W.fontScale();
   const leftOn=S.view==='compare'?true:S.stab;
   const ox=leftOn?wx:0, oy=leftOn?wy:0, r=leftOn?wr:0, f=leftOn?wf:1;
@@ -394,15 +451,18 @@ function updateReadout(){
   $('roRoll').textContent=(S.stab?W.offsetRoll():0).toFixed(1)+'°';
   $('roDx').textContent=W.estRightMm().toFixed(1)+' mm';
   $('roDy').textContent=W.estUpMm().toFixed(1)+' mm';
-  $('roRate').textContent=S.sim?'simulated':(rate.hz?Math.round(rate.hz)+' Hz':'—');
+  $('roRate').textContent=S.sim?'simulated':(D.hz?Math.round(D.hz)+' Hz':'—');
 }
 function pushStatus(){
   const el=$('status');
   let src;
   if(S.sim) src='Simulated shake is driving the phone frame.';
-  else if(sensorSeen) src='Motion sensors are live'+(useGrav?' (including gravity; the filter removes it)':'')+'.';
+  else if(sensorSeen) src='<b>Live motion sensors are driving the text.</b> Shake the phone and watch the Sensor check card.';
   else if(permState==='denied') src='Motion access was declined. Reload and allow it, or use Simulate shake.';
-  else if(permState==='unsupported'||permState==='nosignal') src='No motion sensors detected here. Use Simulate shake.';
+  else if(permState==='unsupported') src='This browser has no motion sensor API. Use Simulate shake.';
+  else if(permState==='nosignal') src='Permission was granted but no motion events arrived. On iPhone check Settings › Safari › Motion & Orientation Access (older iOS), then reload and tap Tap to start again.';
+  else if(permState==='asking') src='Waiting for you to answer the motion-access prompt…';
+  else if(permState.indexOf('error')===0) src='Motion permission call failed ('+permState+'). Reload and tap Tap to start again.';
   else if(permState==='granted') src='Motion access allowed. Waiting for sensor data; if none arrives, use <b>Simulate shake</b>.';
   else src='Press <b>Tap to start</b> to turn on motion sensors, or press <b>Simulate shake</b>.';
   const m=S.view==='compare'?'left phone Stabilized, right phone Off':(S.stab?'Stabilized':'Off');
@@ -410,6 +470,35 @@ function pushStatus(){
   el.innerHTML=src+' Mode: <b>'+m+'</b>. '+w;
 }
 setInterval(pushStatus,1000);
+document.querySelectorAll('#dirSeg button').forEach(b=>b.addEventListener('click',()=>{
+  S.dir=b.dataset.dir;
+  document.querySelectorAll('#dirSeg button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+}));
+function updateDiag(){
+  $('dPerm').textContent=permState==='idle'?'not asked yet':permState;
+  $('dEvents').textContent=D.events+(D.nulls?' ('+D.nulls+' with no accel data)':'');
+  $('dField').textContent=D.field;
+  $('dRaw').textContent=D.events?D.rx.toFixed(2)+', '+D.ry.toFixed(2)+', '+D.rz.toFixed(2):'—';
+  $('dMag').textContent=D.events?D.mag.toFixed(2):'—';
+  $('dRate').textContent=D.events?(D.hz?Math.round(D.hz)+' Hz':'…')+' · '+(D.ivRaw==null?'n/a':D.ivRaw)+' → '+(D.dt*1000).toFixed(1)+' ms':'—';
+  $('dEnv').textContent=D.events?D.angle+'° · gyro '+D.gyro+' · '+(IS_IOS?'iOS':'other'):('— · — · '+(IS_IOS?'iOS':'other'));
+  $('dDir').textContent=(S.dir==='auto'?'Auto → ':'')+(dirSign()<0?'inverted':'normal');
+  if(W){
+    const on=S.view==='compare'?true:S.stab;
+    $('dOff').textContent=(on?W.offsetX():0).toFixed(1)+', '+(on?W.offsetY():0).toFixed(1)+' px · '+(on?W.offsetRoll():0).toFixed(1)+'°';
+    $('dGate').textContent=(on?'Stabilized':'OFF (text not moved)')+' · '+W.gateActive().toFixed(2);
+    $('dPpm').textContent=Math.round(curPpm)+' · '+W.shakeRms().toFixed(2)+' m/s² (threshold '+S.thr.toFixed(2)+')';
+  }
+  $('dCss').textContent=layer.style.transform||'none';
+  let v;
+  const age=performance.now()-D.lastEvt;
+  if(!D.events)v=permState==='granted'||permState==='nosignal'?'No events yet. Nothing is arriving from the sensors.':'No events yet. Tap Tap to start.';
+  else if(age>1500)v='Events stopped '+Math.round(age/1000)+' s ago.';
+  else if(!W)v='Events are arriving. Loading WebAssembly…';
+  else v='Events are arriving at '+Math.round(D.hz)+' Hz. Offset applied right now: '+W.offsetX().toFixed(1)+', '+W.offsetY().toFixed(1)+' px (shake level '+W.shakeRms().toFixed(2)+' m/s²; compensation starts above the threshold).';
+  $('dVerdict').textContent=v;
+}
+setInterval(updateDiag,250);
 setView('compare');
 if(new URLSearchParams(location.search).get('sim')==='1'||matchMedia('(hover:hover) and (pointer:fine)').matches){$('simBtn').click();}
 requestAnimationFrame(frame);
@@ -421,6 +510,8 @@ const POPS={
  thr:'Motion threshold. Below this shake level no compensation is applied, so small sensor noise doesn’t move the text. It switches off again at 60% of this level (hysteresis).',
  ret:'How quickly the estimated position and roll decay back to zero. Shorter limits drift but also shrinks the correction for slower shakes.',
  delay:'Simulation only; it models the time a real phone takes to read the sensor, run the math and draw a frame (often 30–50 ms). At 4 Hz this filter chain happens to lead the motion by about 12–35 ms, which is why about 33 ms of delay cancels best, 0 ms cancels poorly, and 100 ms makes it worse. The patent lists latency effects among its tuning parameters.',
+ diag:'Shows whether motion data is really arriving. Events received should climb while the phone is awake. Field in use is acceleration (gravity already removed) or, when the phone does not give that, accelerationIncludingGravity with this page’s own high-pass filter. Raw magnitude is about 0 when still (acceleration) or about 9.8 (including gravity).',
+ dir:'iPhone and iPad (Safari and Chrome on iOS) report acceleration with the opposite sign to the W3C spec and Android, so Auto flips it on iOS. If the text moves WITH your hand instead of against it, switch to the other setting.',
  font:'The patent also covers enlarging text or UI elements while motion is detected. This adds up to 12% text size while the threshold gate is open.',
  readout:'Shake is the RMS of the high-passed acceleration over about 0.25 s. Estimated shift is the double-integrated displacement in screen directions. Offset applied is what moves the text layer (0 when Off).'
 };
