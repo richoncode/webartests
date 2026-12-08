@@ -434,9 +434,14 @@ test('each lane has at least one milestone', () => {
   assert.ok([...threads.values()].some(set => set.size >= 2));
 });
 
-test('year numbers default on, and the 4 year window can hide them again', () => {
+test('year numbers default off, and the toggle can show them', () => {
   const state = api.initialState(data);
-  assert.equal(state.showYears, true);
+  assert.equal(state.showYears, false);
+  const loaded = api.flatten(api.viewModel(data, state)).join('\n');
+  assert.match(loaded, /Year numbers are hidden/);
+  assert.doesNotMatch(loaded, /\b(19|20)\d\d\b/);
+  assert.match(html, /id="toggle-years" aria-pressed="false"/);
+  state.showYears = true;
   assert.equal(state.fitted, false);
   assert.equal(state.scale, 1);
   assert.equal(state.windowMonths, 48);
@@ -483,6 +488,7 @@ test('year numbers default on, and the 4 year window can hide them again', () =>
     if (milestone.placement === 'undated') assert.doesNotMatch(popOn, api.YEAR_RE, milestone.id);
     else assert.match(popOn, api.YEAR_RE, milestone.id);
     const on = api.initialState(data);
+    on.showYears = true;
     on.selected = milestone.id;
     const detail = api.viewModel(data, on).detail.join('\n');
     if (milestone.placement === 'undated') assert.doesNotMatch(detail, api.YEAR_RE, milestone.id);
@@ -496,13 +502,15 @@ test('year numbers default on, and the 4 year window can hide them again', () =>
   assert.doesNotMatch(prosthetic, /Vice President|Senior Software|Principal Consultant/);
 
   const on = api.initialState(data);
+  on.showYears = true;
   on.selected = 'prosthetic';
   const onText = api.flatten(api.viewModel(data, on)).join('\n');
   assert.match(onText, /\b2007\b/);
   assert.match(onText, /Amazon\.com/);
   assert.match(onText, /1989/);
   assert.doesNotMatch(onText, /Vice President|Senior Software|Principal Consultant|@/);
-  assert.match(html, /id="toggle-years" aria-pressed="true"/);
+  assert.match(html, /id="toggle-years" aria-pressed="false"/);
+  assert.match(html, /id="year-status">Year numbers are hidden\./);
   assert.doesNotMatch(html, /user-scalable\s*=\s*no/);
 });
 
@@ -568,6 +576,7 @@ test('quarter labels sit in each calendar quarter and hide when the scale is tig
   assert.doesNotMatch(withoutRevisionLog, /\bQ[1-4]\b/);
   assert.match(hiddenQuarters.revisions.join('\n'), /Q1–Q4/);
   const on = api.initialState(data);
+  on.showYears = true;
   on.trackWidth = wide;
   const labels = api.viewModel(data, on).quarters.map(q => q.label);
   assert.ok(labels.includes('Q1') && labels.includes('Q4'));
@@ -737,6 +746,7 @@ test('each block titles the work that belongs on its lane', () => {
   const span = api.axisSpanMonths(data);
   const axisEnd = 1986 * 12 + span;
   const state = api.initialState(data);
+  state.showYears = true;
   state.viewStart = axisEnd - 48;
   state.visibleMonths = 48;
   state.trackWidth = 1250;
@@ -880,6 +890,7 @@ test('lane height stays fixed while close bars are only drawn apart', () => {
   assert.ok(latest.authoring >= latest.compute);
   const hughes = data.milestones.find(m => m.id === 'hughes-videodisc');
   const state = api.initialState(data);
+  state.showYears = true;
   state.viewStart = 1990 * 12;
   state.visibleMonths = 48;
   state.trackWidth = 1400;
