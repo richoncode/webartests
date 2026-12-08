@@ -109,4 +109,48 @@ for (const r of rows) if (r.f >= 4 && r.f <= 8) assert(r.pred < r.lat, r.f + ' H
   for (let i = 0; i < 600; i++) { w.step(30 * Math.sin(TAU * 2 * i * dt), 0, 0, dt); w.predict(0); m = Math.max(m, Math.abs(w.offsetX())); }
   assert(m <= 40.0001, 'offset must be limited'); console.log('limit ok, max ' + m.toFixed(1));
 }
+
+// ---- big moves, slow pushes, edge limits (intentional-motion handling) ----
+const mj = s => (s <= 0 ? 0 : s >= 1 ? 1 : 10 * s ** 3 - 15 * s ** 4 + 6 * s ** 5);   // minimum-jerk move profile (0 -> 1)
+function move(D, T, { noise = 0.005, bias = 0.03, secAfter = 5, lim = 28, h = 0 } = {}) {
+  cfg({ maxPx: 1000 }); w.setLimits(lim, lim, lim, lim); seed = 31;
+  const t0 = 1, P = t => D * mj((t - t0) / T), out = [];
+  for (let i = 0; i < 60 * (t0 + T + secAfter); i++) {
+    const t = i * dt, e = 1e-4;
+    w.step((P(t + e) - 2 * P(t) + P(t - e)) / (e * e) + bias + noise * gauss(), noise * gauss() - bias, 0, dt); w.predict(h);
+    out.push({ t, o: w.offsetX() / PXMM });
+  }
+  return { out, t0, T };
+}
+{   // 1. single 5 cm move in 0.4 s, then stop
+  const { out, t0, T } = move(0.05, 0.4); let first = 0, cross = 0, mn = 0, mx = 0;
+  for (const q of out) { mn = Math.min(mn, q.o); mx = Math.max(mx, q.o);
+    if (!first && Math.abs(q.o) > 0.3) first = Math.sign(q.o); else if (first && Math.sign(q.o) === -first && Math.abs(q.o) > 0.1) cross = Math.max(cross, Math.abs(q.o)); }
+  const back = out.filter(q => q.t > t0 + T + 1.5).reduce((m, q) => Math.max(m, Math.abs(q.o)), 0);
+  console.log('5 cm move in 0.4 s: offset ' + mn.toFixed(1) + '..' + mx.toFixed(1) + ' mm, opposite-side excursion ' + cross.toFixed(2) + ' mm, |offset| after 1.5 s ' + back.toFixed(2) + ' mm');
+  assert(cross === 0, 'must not cross to the other side after a big move'); assert(back < 0.5, 'must be back under 0.5 mm within 1.5 s');
+  assert(mn > -5, 'must stay inside the 28 px (4.7 mm) margin');
+}
+{   // 2. slow 20 cm push over 3 s: text stays near center, never reaches the limit
+  const { out } = move(0.20, 3); const m = out.reduce((a, q) => Math.max(a, Math.abs(q.o)), 0);
+  console.log('20 cm push over 3 s: max |offset| ' + m.toFixed(1) + ' mm (limit 4.7 mm)'); assert(m < 3.5, 'slow push must stay near center');
+}
+{   // envelope: peak opposite-side rebound for other sizes/durations (information; bounded by the margin)
+  let worst = 0, where = '';
+  for (const D of [0.02, 0.05, 0.1, 0.2]) for (const T of [0.25, 0.4, 0.7, 1, 1.5, 2.5]) {
+    const { out } = move(D, T, { secAfter: 4 }); let first = 0, c = 0;
+    for (const q of out) { if (!first && Math.abs(q.o) > 0.3) first = Math.sign(q.o); else if (first && Math.sign(q.o) === -first) c = Math.max(c, Math.abs(q.o)); }
+    if (c > worst) { worst = c; where = D * 100 + ' cm / ' + T + ' s'; } }
+  console.log('worst opposite-side rebound over 2-20 cm, 0.25-2.5 s moves: ' + worst.toFixed(1) + ' mm (' + where + '); bounded by the margin'); assert(worst <= 4.71, 'rebound must stay inside the margin');
+}
+{   // 3. 4 Hz shake still compensated: compare with the table above (4 Hz, noise 0.005, predict 25 ms)
+  const r = run(4, { latency: 0.025, horizon: 0.025 }); console.log('4 Hz shake, 2 mm, latency 25 ms + predict 25 ms: residual ' + r.pct.toFixed(0) + '%'); assert(r.pct < 30, '4 Hz shake must still be compensated');
+}
+{   // 4. clamp at an extreme input, each direction has its own limit
+  cfg({ maxPx: 1000 }); w.setLimits(10, 30, 20, 40); let mnx = 0, mxx = 0, mny = 0, mxy = 0;
+  for (let i = 0; i < 60 * 8; i++) { const t = i * dt, a = 40 * Math.sin(TAU * 1.2 * t); w.step(a, 0.7 * a, 0, dt); w.predict(0.02);
+    mnx = Math.min(mnx, w.offsetX()); mxx = Math.max(mxx, w.offsetX()); mny = Math.min(mny, w.offsetY()); mxy = Math.max(mxy, w.offsetY()); }
+  console.log('extreme input, limits left 10 / right 30 / up 20 / down 40 px: x ' + mnx.toFixed(1) + '..' + mxx.toFixed(1) + ', y ' + mny.toFixed(1) + '..' + mxy.toFixed(1));
+  assert(mnx >= -10.0001 && mxx <= 30.0001 && mny >= -20.0001 && mxy <= 40.0001, 'offset must stay inside each limit');
+}
 console.log('ok');
