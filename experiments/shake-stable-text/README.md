@@ -94,9 +94,13 @@ It accepts the plain text or the compressed variant (and chat quoting such as le
 
 ## Slow-drift guard in the new mode (from the first real iPhone recording)
 
-A real 4 Hz hand shake recorded on an iPhone (`wasm/fixtures/iphone-rec1-v180.txt.gz`) showed the pinning is estimator drift, not real slow hand motion: 94% of the acceleration energy is at 3-6 Hz, but the position estimate carried far more slow content (below 0.3 Hz, tens of mm unclamped) than the shake itself, because small slow acceleration errors (gravity separation, bias tracker ripple) are integrated twice. In **Shake + move detect (new)** the core now subtracts a slow low-pass (two 0.3 s stages) from the position estimate, but only once that slow part exceeds 1.5 mm (full effect at 4 mm), so ordinary shakes are untouched. **Previous (v180)** is unchanged.
+A real 4 Hz hand shake recorded on an iPhone (`recordings/rec001-2026-12-07-v180.txt.gz`) showed the pinning is estimator drift, not real slow hand motion: 94% of the acceleration energy is at 3-6 Hz, but the position estimate carried far more slow content (below 0.3 Hz, tens of mm unclamped) than the shake itself, because small slow acceleration errors (gravity separation, bias tracker ripple) are integrated twice. In **Shake + move detect (new)** the core now subtracts a slow low-pass (two 0.3 s stages) from the position estimate, but only once that slow part exceeds 1.5 mm (full effect at 4 mm), so ordinary shakes are untouched. **Previous (v180)** is unchanged.
 
-`node wasm/real-recording.test.mjs` replays the real recording: v180 must reproduce the page, and the new mode must stay out of the limit zone much more than v180.
+`node wasm/real-recording.test.mjs` replays every real recording: v180 must reproduce the page, and the new mode must stay out of the limit zone much more than v180.
+
+## Real recordings archive
+
+Every real iPhone recording is kept gzipped in `recordings/` with an index (`recordings/index.json`, see `recordings/README.md`). Add new ones with `node wasm/add-recording.mjs <file> "<motion>"`; `node wasm/analyze-recordings.mjs [--before old.wasm]` prints spectrum, stalls, time pinned and residuals across the set. The second recording (rec002, a faster 5-6 Hz tremor with a slow sway, recorded in v180 mode) was a held-out test of the slow-drift guard: the new mode was pinned in y 0% of the time (v180: 36%) and in the x frame limit 15% (v180: 84%).
 
 ## Build and test
 Rebuild (AssemblyScript 0.28.x):
