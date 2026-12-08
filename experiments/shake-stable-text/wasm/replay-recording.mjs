@@ -96,11 +96,12 @@ function replay(mode, maxFrames = Infinity) {
 const stateLine = lines.find(l => l.startsWith('# core state at the start'));
 const snap = stateLine ? stateLine.slice(stateLine.indexOf(':') + 1).split(',').map(Number) : null;
 function restore() { if (snap && w.stateSet) for (let i = 0; i < snap.length; i++) w.stateSet(i, snap[i]); }
-// the unseen start event(s): fit their acceleration so the first 60 recorded frames are matched (coordinate descent), then replay everything
+// the unseen start event(s): fit their acceleration so the first 400 recorded frames (offsets and estimates) are matched (coordinate descent), then replay everything
 const recMode = H.algo === 'v180' ? 1 : 0;
 let fitNote = '';
+const FIT_FRAMES = 400;   // the start of the recording: long enough to see past a sensor stall
 if (phantom > 0) {
-  const err = () => { const o = replay(recMode, 60); let e = 0; o.forEach((r, i) => { e += (r.ox - fr[i].ox) ** 2 + (r.oy - fr[i].oy) ** 2; }); return e; };
+  const err = () => { const o = replay(recMode, FIT_FRAMES); let e = 0; o.forEach((r, i) => { e += (r.ox - fr[i].ox) ** 2 + (r.oy - fr[i].oy) ** 2 + 25 * ((r.estR - fr[i].estR) ** 2 + (r.estU - fr[i].estU) ** 2); }); return e; };
   let step = 2, best = err();
   for (let it = 0; it < 60 && step > 1e-3; it++) {
     let improved = false;
@@ -149,4 +150,4 @@ if (process.env.TRACE) {
   o.forEach((r, i) => { const f = fr[i]; if (Math.max(Math.abs(r.ox - f.ox), Math.abs(r.oy - f.oy)) > 0.5) console.log(r.t, 'core', r.ox.toFixed(2), r.oy.toFixed(2), 'n', r.n, '| page', f.ox, f.oy, 'n', f.n, 'h', f.horizon, 'det', r.det, f.det); });
 }
 
-if (process.env.DUMP) fs.writeFileSync(process.env.DUMP, JSON.stringify({ fr, res, pxmm, lim, q: q.map(e => ({ s: toScreen(e), ra: e.ra, dt: e.dt })), n: fr.map(f => f.n), hz: fr.map(f => f.horizon) }));
+if (process.env.DUMP) fs.writeFileSync(process.env.DUMP, JSON.stringify({ fr, res, pxmm, lim, q: q.map(e => ({ s: toScreen(e), ra: e.ra, dt: e.dt, t: e.t })), snap, mode: recMode, H, n: fr.map(f => f.n), hz: fr.map(f => f.horizon) }));
