@@ -162,11 +162,23 @@ test('original Xbox ATG is a separate portfolio project from Forza', () => {
   assert.deepEqual(xbox.tracks, ['compute', 'authoring']);
   assert.equal(xbox.trackStatus.compute, 'documented');
   assert.equal(xbox.trackStatus.authoring, 'documented');
-  assert.deepEqual(forza.tracks, ['compute']);
+  assert.deepEqual(forza.tracks, ['compute', 'authoring']);
+  assert.equal(forza.trackStatus.compute, 'documented');
+  assert.equal(forza.trackStatus.authoring, 'documented');
+  assert.equal(forza.evidence.includes('confirmed-by-richard'), true);
+  assert.equal(forza.evidence.includes('portfolio-documented'), true);
   assert.equal(forza.thread, 'forza');
   assert.equal(forza.title, 'Console audio, physics, and streaming');
   assert.equal(forza.laneCopy.compute.title, 'Sound, physics, and scenery keep up with a live race');
   assert.equal(forza.laneCopy.compute.subtitle, 'Geometry streams from the disc on the original console work');
+  assert.equal(forza.laneCopy.authoring.title, 'No-code, data-driven UI the design team authored with');
+  assert.equal(forza.laneCopy.authoring.subtitle, 'UI defined as data instead of hand-written code — the pattern agents now use to drive creation tools');
+  assert.match(forza.detail.join('\n'), /no-code, data-driven mechanism the design team used internally/);
+  assert.match(forza.detail.join('\n'), /does not claim the Forza system used AI/);
+  assert.match(forza.sources.join('\n'), /Richard's confirmation, 11 December 2026/);
+  assert.match(forza.sources.join('\n'), /created UI frameworks for Forza Motorsport/);
+  assert.match(forza.sources.join('\n'), /Portfolio project list/);
+  assert.equal(forza.caveats.length, 0);
   assert.equal(xbox.laneCopy.compute.title, 'Helping console developers get more out of the original Xbox');
   assert.equal(xbox.laneCopy.compute.subtitle, 'SDK and low-level optimization work for game developers');
   assert.equal(xbox.laneCopy.authoring.title, 'Tools that streamline the console developer experience');
@@ -235,10 +247,30 @@ test('original Xbox ATG is a separate portfolio project from Forza', () => {
   assert.doesNotMatch(hidden.questions.map(item => item.prompt).join('\n'), api.YEAR_RE);
   assert.doesNotMatch(api.popoutLines(data, xbox, false).join('\n'), api.YEAR_RE);
 
+  const forzaUi = data.questions.find(item => item.id === 'q-forza-ui-data');
+  assert.ok(forzaUi);
+  assert.equal(forzaUi.priority, 15);
+  assert.equal(data.questions[14].id, 'q-forza-ui-data');
+  assert.deepEqual(forzaUi.refs, ['forza']);
+  assert.equal(forzaUi.prompt, 'At Forza, what did the UI data describe (screen layout, navigation flow, bindings to live game data?), and did designers edit it in a dedicated tool or by hand?');
+  assert.equal(data.answered.some(item => item.id === 'q-forza-ui-data'), false);
+  assert.match(data.tracks.find(track => track.id === 'authoring').blurb, /data-driven UI the design team authored with/);
+  assert.doesNotMatch(data.tracks.find(track => track.id === 'authoring').blurb, /used AI|artificial intelligence/i);
+
   const forzaOn = api.initialState(data);
   forzaOn.selected = 'forza';
-  assert.match(api.viewModel(data, forzaOn).detail.join('\n'), /Open question: Xbox credit and the portfolio window/);
+  forzaOn.showYears = true;
+  const forzaShown = api.viewModel(data, forzaOn).detail.join('\n');
+  assert.match(forzaShown, /Open question: Xbox credit and the portfolio window/);
+  assert.match(forzaShown, /Open question: Forza UI data and how designers edited it/);
+  assert.match(forzaShown, /Richard's confirmation, 11 December 2026/);
+  assert.match(forzaShown, /Authoring: No-code, data-driven UI the design team authored with/);
   assert.equal(forza.summary, 'Real-time sound and physics driven from the game world, plus geometry streaming from disc to the screen, on the original Forza work.');
+  forzaOn.showYears = false;
+  const forzaHidden = api.viewModel(data, forzaOn).detail.join('\n');
+  assert.doesNotMatch(forzaHidden, api.YEAR_RE);
+  assert.match(forzaHidden, /Richard's confirmation/);
+  assert.match(forzaHidden, /Open question: Forza UI data and how designers edited it/);
 
   const state = api.initialState(data);
   state.viewStart = 2000 * 12;
@@ -249,13 +281,19 @@ test('original Xbox ATG is a separate portfolio project from Forza', () => {
   const compute = lanes.find(lane => lane.id === 'compute').bars;
   const authoring = lanes.find(lane => lane.id === 'authoring').bars;
   const forzaBar = compute.find(bar => bar.id === 'forza');
+  const forzaAuthoring = authoring.find(bar => bar.id === 'forza');
   const xboxCompute = compute.find(bar => bar.id === 'xbox-atg');
   const xboxAuthoring = authoring.find(bar => bar.id === 'xbox-atg');
   const xaml = authoring.find(bar => bar.id === 'xaml');
-  assert.ok(forzaBar && xboxCompute && xboxAuthoring && xaml);
+  assert.ok(forzaBar && forzaAuthoring && xboxCompute && xboxAuthoring && xaml);
   assert.notEqual(forzaBar.row, xboxCompute.row);
   assert.equal(forzaBar.nudged, true);
   assert.equal(xboxCompute.nudged, true);
+  assert.equal(forzaBar.headline, forza.laneCopy.compute.title);
+  assert.equal(forzaAuthoring.headline, forza.laneCopy.authoring.title);
+  assert.equal(forzaAuthoring.fullSubtitle, forza.laneCopy.authoring.subtitle);
+  assert.notEqual(forzaBar.headline, forzaAuthoring.headline);
+  assert.equal(forzaAuthoring.dashed, false);
   assert.equal(xboxCompute.headline, xbox.laneCopy.compute.title);
   assert.equal(xboxAuthoring.headline, xbox.laneCopy.authoring.title);
   assert.notEqual(xboxCompute.headline, xboxAuthoring.headline);
@@ -265,6 +303,7 @@ test('original Xbox ATG is a separate portfolio project from Forza', () => {
     return a.row === b.row && a.left < b.left + b.width - 0.5 && b.left < a.left + a.width - 0.5;
   }
   assert.equal(overlaps(forzaBar, xboxCompute), false);
+  assert.equal(overlaps(forzaAuthoring, xboxAuthoring), false);
   assert.equal(overlaps(xboxAuthoring, xaml), false);
   assert.equal(byId('xaml').start, '2005-05');
   assert.equal(byId('xaml').end, '2007-01');
@@ -364,10 +403,11 @@ test('DAQRI is on the compute lane for the employer window, and visible story te
   const hiddenQuestions = api.viewModel(data, yearsOff).questions.map(q => q.ask + '\n' + q.prompt).join('\n');
   assert.doesNotMatch(hiddenQuestions, api.YEAR_RE);
 
-  assert.equal(data.questions.length, 14);
+  assert.equal(data.questions.length, 15);
   assert.equal(data.questions.find(q => q.id === 'q-azure-outcome').prompt, 'Did the crash stop after the replication-and-reboot fix, and was that fix your design, your implementation, or the team\'s?');
   assert.equal(data.questions.find(q => q.id === 'q-xbox-atg').prompt, 'Your name is in the original Xbox dashboard\'s hidden team credits, but the portfolio dates your Xbox ATG and Forza work from January 2002. Did you join the Xbox team before the November 2001 launch, and what did you work on that got you into those credits?');
-  assert.equal(data.answered.some(q => q.id === 'q-azure-outcome' || q.id === 'q-xbox-atg'), false);
+  assert.equal(data.questions.find(q => q.id === 'q-forza-ui-data').prompt, 'At Forza, what did the UI data describe (screen layout, navigation flow, bindings to live game data?), and did designers edit it in a dedicated tool or by hand?');
+  assert.equal(data.answered.some(q => q.id === 'q-azure-outcome' || q.id === 'q-xbox-atg' || q.id === 'q-forza-ui-data'), false);
 
   const priorRevision = data.revisions.find(r => r.whenLabel === '4 December 2026');
   assert.ok(priorRevision);
@@ -376,16 +416,24 @@ test('DAQRI is on the compute lane for the employer window, and visible story te
   assert.match(priorRevision.label, /Kinect authoring bar/);
   assert.match(priorRevision.label, /does not name Kinect/);
   assert.doesNotMatch(priorRevision.label, api.YEAR_RE);
+  const launchRevision = data.revisions.find(r => r.whenLabel === '8 December 2026');
+  assert.ok(launchRevision);
+  assert.match(launchRevision.label, /DAQRI bar now carries Richard's confirmation/);
+  assert.match(launchRevision.label, /took the helmet to commercial launch/);
+  assert.match(launchRevision.label, /No launch date is stated/);
+  assert.doesNotMatch(launchRevision.label, api.YEAR_RE);
   const revision = data.revisions[data.revisions.length - 1];
-  assert.equal(data.revisions.length, 14);
-  assert.equal(revision.whenLabel, '8 December 2026');
-  assert.match(revision.label, /DAQRI bar now carries Richard's confirmation/);
-  assert.match(revision.label, /took the helmet to commercial launch/);
-  assert.match(revision.label, /No launch date is stated/);
+  assert.equal(data.revisions.length, 15);
+  assert.equal(revision.whenLabel, '11 December 2026');
+  assert.match(revision.label, /Forza bar now also sits on the authoring lane/);
+  assert.match(revision.label, /no-code, data-driven mechanism/);
+  assert.match(revision.label, /does not claim the Forza system used AI/);
+  assert.match(revision.label, /Compute-lane copy is unchanged/);
   assert.doesNotMatch(revision.label, api.YEAR_RE);
   assert.equal(data.revisions.filter(r => r.whenLabel === '27 November 2026').length, 1);
   assert.equal(data.revisions.filter(r => r.whenLabel === '4 December 2026').length, 1);
   assert.equal(data.revisions.filter(r => r.whenLabel === '8 December 2026').length, 1);
+  assert.equal(data.revisions.filter(r => r.whenLabel === '11 December 2026').length, 1);
 
   const state = api.initialState(data);
   state.showYears = true;
