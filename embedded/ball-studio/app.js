@@ -2232,6 +2232,232 @@ function runControl(model) {
   return { el: el5, dispose: model.listen(paint) };
 }
 
+// src/shell/layout_model.ts
+var LAYOUT_KEY = "studio.layout.v1";
+var DEFAULT_MODES = { left: "stack", centre: "stack", right: "stack", bottom: "tabs" };
+var SPLIT_MIN = 0.15;
+var SPLIT_MAX = 0.85;
+var COL_MIN = 160;
+var PANE_MIN = 72;
+function clampSplit(f) {
+  return Number.isFinite(f) ? Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, f)) : null;
+}
+var PRESET_NAMES = ["default", "focus", "debug", "wide", "mine"];
+var PANE_ID = /^[a-z][a-z0-9_-]*$/;
+var isPaneId = (x) => typeof x === "string" && PANE_ID.test(x);
+var isPreset = (x) => typeof x === "string" && PRESET_NAMES.includes(x);
+var isMode = (x) => x === "stack" || x === "tabs";
+function blankDocks() {
+  return {
+    left: { sets: [], collapsed: false },
+    centre: { sets: [], collapsed: false },
+    right: { sets: [], collapsed: false },
+    bottom: { sets: [], collapsed: false }
+  };
+}
+function cloneSet(s2) {
+  const n = { id: s2.id, panes: [...s2.panes], active: s2.active, mode: s2.mode };
+  if (s2.size !== void 0) n.size = s2.size;
+  return n;
+}
+function cloneDocks(d) {
+  const copy = (r) => ({ collapsed: d[r].collapsed, sets: d[r].sets.map(cloneSet) });
+  return { left: copy("left"), centre: copy("centre"), right: copy("right"), bottom: copy("bottom") };
+}
+function clampCol(n) {
+  return Math.min(2e3, Math.max(COL_MIN, Math.round(n)));
+}
+function parseCols(x) {
+  if (!isObj(x)) return null;
+  const out = {};
+  for (const side of ["left", "right"]) {
+    const n = x[side];
+    if (n === void 0) continue;
+    if (!isNum(n)) return null;
+    out[side] = clampCol(n);
+  }
+  return out;
+}
+function parseSet(x, seen) {
+  if (!isObj(x) || !isPaneId(x["id"]) || !isMode(x["mode"])) return null;
+  const panes = x["panes"];
+  if (!arrayOf(isPaneId)(panes) || panes.length === 0 || new Set(panes).size !== panes.length) return null;
+  for (const id of panes) {
+    if (seen.has(id)) return null;
+    seen.add(id);
+  }
+  const active = x["active"];
+  if (!isPaneId(active) || !panes.includes(active)) return null;
+  const set = { id: x["id"], panes: [...panes], active, mode: x["mode"] };
+  if ("size" in x && x["size"] !== void 0) {
+    if (!isNum(x["size"])) return null;
+    const n = Math.round(x["size"]);
+    if (n >= PANE_MIN) set.size = n;
+  }
+  return set;
+}
+function parseDock(x, seen) {
+  if (!isObj(x)) return null;
+  const list = x["sets"];
+  if (!Array.isArray(list)) return null;
+  const sets = [];
+  const ids = /* @__PURE__ */ new Set();
+  const ok = list.every((raw) => {
+    const set = parseSet(raw, seen);
+    if (set === null || ids.has(set.id)) return false;
+    ids.add(set.id);
+    sets.push(set);
+    return true;
+  });
+  if (!ok) return null;
+  if ("collapsed" in x && x["collapsed"] !== void 0 && !isBool(x["collapsed"])) return null;
+  return { sets, collapsed: x["collapsed"] === true };
+}
+function parseBody(x) {
+  if (!isObj(x) || !isObj(x["docks"])) return null;
+  const docks = blankDocks();
+  const seen = /* @__PURE__ */ new Set();
+  for (const r of REGIONS) {
+    if (!(r in x["docks"])) return null;
+    const dock = parseDock(x["docks"][r], seen);
+    if (dock === null) return null;
+    docks[r] = dock;
+  }
+  let cols = {};
+  if ("cols" in x && x["cols"] !== void 0) {
+    const c = parseCols(x["cols"]);
+    if (c === null) return null;
+    cols = c;
+  }
+  if (!("split" in x) || x["split"] === void 0) return { docks, cols };
+  if (!isNum(x["split"])) return null;
+  const split = clampSplit(x["split"]);
+  if (split === null) return null;
+  return { docks, cols, split };
+}
+function parseLayout(x) {
+  if (!isObj(x) || x["v"] !== 1 || !isPreset(x["preset"])) return null;
+  const body = parseBody(x);
+  if (body === null) return null;
+  let mine = null;
+  if ("mine" in x && x["mine"] !== void 0 && x["mine"] !== null) {
+    const m = parseBody(x["mine"]);
+    if (m === null) return null;
+    mine = m;
+  }
+  if (body.split === void 0) return { v: 1, docks: body.docks, cols: body.cols, preset: x["preset"], mine };
+  return { v: 1, docks: body.docks, cols: body.cols, split: body.split, preset: x["preset"], mine };
+}
+function readStoredLayout() {
+  let raw;
+  try {
+    raw = localStorage.getItem(LAYOUT_KEY);
+  } catch {
+    return { status: "absent" };
+  }
+  if (raw === null || raw === "") return { status: "absent" };
+  let v;
+  try {
+    v = parseJson(raw);
+  } catch {
+    return { status: "corrupt" };
+  }
+  const file = parseLayout(v);
+  return file === null ? { status: "corrupt" } : { status: "ok", file };
+}
+function setToJson(s2) {
+  const o = { id: s2.id, panes: s2.panes, active: s2.active, mode: s2.mode };
+  if (s2.size !== void 0) o["size"] = Math.round(s2.size);
+  return o;
+}
+function bodyToJson(body) {
+  const docks = {};
+  for (const r of REGIONS) docks[r] = { sets: body.docks[r].sets.map(setToJson), collapsed: body.docks[r].collapsed };
+  const o = { docks, cols: body.cols };
+  if (body.split !== void 0) o["split"] = body.split;
+  return o;
+}
+function serializeLayout(file) {
+  const o = bodyToJson(file);
+  o["v"] = 1;
+  o["preset"] = file.preset;
+  o["mine"] = file.mine === null ? null : bodyToJson(file.mine);
+  return JSON.stringify(o);
+}
+var presetSeq = 0;
+function pid() {
+  presetSeq += 1;
+  return `p${presetSeq}`;
+}
+function oneSet(panes, mode, active) {
+  const first = panes[0];
+  if (first === void 0) return null;
+  const a = active !== void 0 && panes.includes(active) ? active : first;
+  return { id: pid(), panes: [...panes], active: a, mode };
+}
+function pushSet(dock, panes, mode, active) {
+  const s2 = oneSet(panes, mode, active);
+  if (s2 !== null) dock.sets.push(s2);
+}
+function presetBody(name2, panes) {
+  presetSeq = 0;
+  const have = new Set(panes.map((p) => p.id));
+  const used = /* @__PURE__ */ new Set();
+  const take = (...ids) => {
+    const out = [];
+    for (const id of ids) {
+      if (!have.has(id) || used.has(id)) continue;
+      used.add(id);
+      out.push(id);
+    }
+    return out;
+  };
+  const rest = (region) => {
+    const out = [];
+    for (const p of panes) {
+      if (used.has(p.id) || (p.region ?? "centre") !== region) continue;
+      used.add(p.id);
+      out.push(p.id);
+    }
+    return out;
+  };
+  const docks = blankDocks();
+  if (name2 === "default") {
+    for (const r of REGIONS) pushSet(docks[r], panes.filter((p) => (p.region ?? "centre") === r).map((p) => p.id), DEFAULT_MODES[r]);
+    return { docks, cols: {} };
+  }
+  if (name2 === "focus") {
+    pushSet(docks.centre, take("editor"), "tabs");
+    pushSet(docks.centre, take("juggle"), "tabs");
+    pushSet(docks.centre, rest("centre"), "tabs");
+    pushSet(docks.left, [...take("patch", "conductor"), ...rest("left")], "stack");
+    pushSet(docks.right, [...take("status", "inspector"), ...rest("right")], "stack");
+    pushSet(docks.bottom, [...take("timeline", "prompt", "harness"), ...rest("bottom")], "tabs", "timeline");
+    if (docks.left.sets.length > 0) docks.left.collapsed = true;
+    if (docks.right.sets.length > 0) docks.right.collapsed = true;
+    if (docks.bottom.sets.length > 0) docks.bottom.collapsed = true;
+    return { docks, cols: {} };
+  }
+  if (name2 === "debug") {
+    pushSet(docks.centre, take("timeline", "juggle"), "tabs", "timeline");
+    pushSet(docks.centre, rest("centre"), "tabs");
+    pushSet(docks.right, take("status"), "tabs");
+    pushSet(docks.right, take("inspector"), "tabs");
+    pushSet(docks.right, rest("right"), "stack");
+    pushSet(docks.left, [...take("editor", "patch", "conductor"), ...rest("left")], "stack");
+    pushSet(docks.bottom, [...take("prompt", "harness"), ...rest("bottom")], "tabs");
+    if (docks.left.sets.length > 0) docks.left.collapsed = true;
+    if (docks.bottom.sets.length > 0) docks.bottom.collapsed = true;
+    return { docks, cols: { right: 420 }, split: 0.62 };
+  }
+  pushSet(docks.centre, take("juggle"), "tabs");
+  const bottom = [];
+  for (const p of panes) if (!used.has(p.id)) bottom.push(p.id);
+  const timelineFirst = [...bottom.filter((id) => id === "timeline"), ...bottom.filter((id) => id !== "timeline")];
+  pushSet(docks.bottom, timelineFirst, "tabs", "timeline");
+  return { docks, cols: {}, split: 0.58 };
+}
+
 // src/shell/desktop.ts
 var KEY2 = "studio.dock";
 function loadDock() {
@@ -2258,8 +2484,6 @@ function saveDock(d) {
   } catch {
   }
 }
-var REGION_MODES = ["stack", "tabs"];
-var DEFAULT_MODES = { left: "stack", centre: "stack", right: "stack", bottom: "tabs" };
 var MODES_KEY = "studio.regions";
 var TAB_KEY = "studio.tab";
 function loadPairs(key, ok) {
@@ -2285,17 +2509,14 @@ function savePairs(key, d) {
   } catch {
   }
 }
-var isMode = (v) => REGION_MODES.includes(v);
-var SPLIT_MIN = 0.15;
-var SPLIT_MAX = 0.85;
+var isMode2 = (v) => v === "stack" || v === "tabs";
 var SPLIT_KEY = "studio.split";
-function clampSplit(f) {
-  return Number.isFinite(f) ? Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, f)) : null;
-}
 function loadSplit() {
   try {
     const raw = localStorage.getItem(SPLIT_KEY);
-    return raw === null ? null : clampSplit(Number(raw));
+    if (raw === null) return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? Math.min(0.85, Math.max(0.15, n)) : null;
   } catch {
     return null;
   }
@@ -2306,8 +2527,6 @@ function saveSplit(f) {
   } catch {
   }
 }
-var COL_MIN = 160;
-var PANE_MIN = 72;
 var COL_DEFAULT = { left: 300, right: 340 };
 var COLS_KEY = "studio.cols";
 var PANEH_KEY = "studio.paneh";
@@ -2333,61 +2552,156 @@ function saveNums(key, d) {
   } catch {
   }
 }
+var FOLDABLE = ["left", "right", "bottom"];
+var PRESET_CHOICES = [
+  { value: "default", label: "Default", title: "Today's layout" },
+  { value: "focus", label: "Focus", title: "Program and juggle view, side docks collapsed" },
+  { value: "debug", label: "Debug", title: "Timeline, Inspector and Status prominent" },
+  { value: "wide", label: "Wide view", title: "Juggle view in the centre, everything else tabbed along the bottom" },
+  { value: "mine", label: "My layout", title: "The layout you arranged" }
+];
+function colsOf(cols) {
+  const out = {};
+  const left = cols["left"];
+  const right = cols["right"];
+  if (left !== void 0) out.left = left;
+  if (right !== void 0) out.right = right;
+  return out;
+}
 var DesktopLayout = class {
   el;
   regions;
-  dock = loadDock();
+  dock = {};
   last = [];
-  modes = loadPairs(MODES_KEY, isMode);
-  tabs = loadPairs(TAB_KEY, (v) => /^[a-z][a-z0-9_-]*$/.test(v));
-  strips;
-  cols = loadNums(COLS_KEY);
-  paneH = loadNums(PANEH_KEY);
+  modes = {};
+  tabs = {};
+  cols = {};
+  paneH = {};
   paneSplits = /* @__PURE__ */ new Map();
+  docks = blankDocks();
+  /** True once the viewer has a `studio.layout.v1` (a drag, a fold, a preset). Until then the legacy keys win. */
+  explicit = false;
+  mine = null;
+  preset = "default";
+  splitValue = null;
+  seq = 0;
+  drag = null;
+  armed = false;
+  swallowClick = false;
+  ghost = null;
+  dropLayer = null;
+  hot = null;
+  setEls = /* @__PURE__ */ new Map();
+  stripEls = /* @__PURE__ */ new Map();
+  setSplits = /* @__PURE__ */ new Map();
+  folds = {};
+  presetSel;
+  sep;
   controls;
   constructor() {
+    const stored = readStoredLayout();
+    if (stored.status === "ok") this.installLoaded(stored.file);
+    else if (stored.status === "absent") {
+      this.dock = loadDock();
+      this.modes = loadPairs(MODES_KEY, isMode2);
+      this.tabs = loadPairs(TAB_KEY, (v) => /^[a-z][a-z0-9_-]*$/.test(v));
+      this.cols = loadNums(COLS_KEY);
+      this.paneH = loadNums(PANEH_KEY);
+      this.splitValue = loadSplit();
+    }
     this.regions = {
       left: h("div", { class: "region left", "data-region": "left" }),
       centre: h("div", { class: "region centre", "data-region": "centre" }),
       right: h("div", { class: "region right", "data-region": "right" }),
       bottom: h("div", { class: "region bottom", "data-region": "bottom" })
     };
-    const strip = (r) => h("div", { class: "region-tabs", role: "tablist", "aria-label": `${r} panes` });
-    this.strips = { left: strip("left"), centre: strip("centre"), right: strip("right"), bottom: strip("bottom") };
-    this.controls = h("details", { class: "layout-menu" }, h("summary", {}, "layout"));
+    for (const r of FOLDABLE) {
+      const b = h("button", { type: "button", class: "dock-fold", "data-fold": r });
+      b.addEventListener("click", () => this.toggleCollapse(r));
+      this.folds[r] = b;
+      this.regions[r].addEventListener("dblclick", (e) => {
+        if (!(e.target instanceof Element) || e.target.closest(".region-tabs") === null) return;
+        this.toggleCollapse(r);
+      });
+    }
+    const details = h("details", { class: "layout-menu" }, h("summary", {}, "layout"));
     for (const r of REGIONS) {
       const sel = h("select", { class: "region-mode", "data-region-mode": r, "aria-label": `${r} region: stacked or tabs` });
-      for (const m of REGION_MODES) sel.append(h("option", { value: m }, m));
+      for (const m of ["stack", "tabs"]) sel.append(h("option", { value: m }, m));
       sel.value = this.modeOf(r);
       sel.onchange = () => {
-        const m = REGION_MODES.find((x) => x === sel.value);
+        const m = ["stack", "tabs"].find((x) => x === sel.value);
         if (m !== void 0) this.setMode(r, m);
       };
-      this.controls.append(h("label", { class: "layout-row" }, `${r} `, sel));
+      details.append(h("label", { class: "layout-row" }, `${r} `, sel));
     }
-    const sep = h("div", { class: "pane-split pane-split-y split-sep", role: "separator", "aria-orientation": "horizontal", "aria-valuemin": String(Math.round(SPLIT_MIN * 100)), "aria-valuemax": String(Math.round(SPLIT_MAX * 100)), "aria-label": "resize the top and bottom regions", tabindex: "0", title: "drag to resize; double-click to reset" });
+    this.presetSel = h("select", { class: "layout-preset", "aria-label": "layout" });
+    for (const c of PRESET_CHOICES) this.presetSel.append(h("option", { value: c.value, title: c.title }, c.label));
+    this.presetSel.value = this.preset;
+    this.presetSel.addEventListener("change", () => {
+      const v = PRESET_NAMES.find((x) => x === this.presetSel.value);
+      if (v !== void 0) this.applyPreset(v);
+    });
+    const reset = h("button", { type: "button", class: "layout-reset" }, "Reset to default");
+    reset.addEventListener("click", () => this.resetLayout());
+    this.controls = h("div", { class: "layout-controls" }, h("label", { class: "layout-picker" }, "Layout ", this.presetSel), reset, details);
+    this.sep = h("div", { class: "pane-split pane-split-y split-sep", role: "separator", "aria-orientation": "horizontal", "aria-valuemin": "15", "aria-valuemax": "85", "aria-label": "resize the top and bottom regions", tabindex: "0", title: "drag to resize; double-click to reset" });
     const vLeft = this.colSplit("left");
     const vRight = this.colSplit("right");
-    this.el = h("main", { class: "desktop" }, sep, this.regions.left, vLeft, this.regions.centre, vRight, this.regions.right, this.regions.bottom);
+    this.el = h("main", { class: "desktop" }, this.sep, this.regions.left, vLeft, this.regions.centre, vRight, this.regions.right, this.regions.bottom);
     this.applyCols();
-    const apply = (f) => {
-      if (f === null) {
-        for (const k of ["--split", "--split-top", "--desk-top"]) this.el.style.removeProperty(k);
-        sep.removeAttribute("aria-valuenow");
-        return;
+    this.applySplit(stored.status === "absent" ? this.splitValue : stored.status === "ok" ? this.splitValue : null);
+    if (this.splitValue !== null) {
+      const f = this.splitValue;
+      requestAnimationFrame(() => {
+        if (this.splitValue === f) this.applySplit(f);
+      });
+    }
+    this.wireSplit(this.sep);
+    this.syncFolds();
+  }
+  installLoaded(file) {
+    this.docks = cloneDocks(file.docks);
+    this.explicit = true;
+    this.preset = file.preset;
+    this.mine = file.mine === null ? null : { docks: cloneDocks(file.mine.docks), cols: { ...file.mine.cols }, ...file.mine.split !== void 0 ? { split: file.mine.split } : {} };
+    this.cols = {};
+    if (file.cols.left !== void 0) this.cols["left"] = file.cols.left;
+    if (file.cols.right !== void 0) this.cols["right"] = file.cols.right;
+    this.splitValue = file.split ?? null;
+    this.dock = {};
+    this.modes = {};
+    this.tabs = {};
+    for (const r of REGIONS) {
+      const first = this.docks[r].sets[0];
+      if (first === void 0) continue;
+      this.modes[r] = first.mode;
+      this.tabs[r] = first.active;
+      for (const s2 of this.docks[r].sets) {
+        for (const id of s2.panes) this.dock[id] = r;
+        const n = /^s(\d+)$/.exec(s2.id);
+        const num2 = n?.[1];
+        if (num2 !== void 0) this.seq = Math.max(this.seq, Number(num2));
       }
-      this.el.style.setProperty("--split", String(f));
-      this.el.style.setProperty("--split-top", `calc(${f} * 100vh)`);
-      this.el.style.setProperty("--desk-top", `${Math.max(0, Math.round(this.el.getBoundingClientRect().top + window.scrollY))}px`);
-      sep.setAttribute("aria-valuenow", String(Math.round(f * 100)));
-    };
-    const stored = loadSplit();
-    apply(stored);
-    if (stored !== null) requestAnimationFrame(() => apply(loadSplit()));
+    }
+  }
+  applySplit(f) {
+    this.splitValue = f;
+    if (f === null) {
+      for (const k of ["--split", "--split-top", "--desk-top"]) this.el.style.removeProperty(k);
+      this.sep.removeAttribute("aria-valuenow");
+      return;
+    }
+    this.el.style.setProperty("--split", String(f));
+    this.el.style.setProperty("--split-top", `calc(${f} * 100vh)`);
+    this.el.style.setProperty("--desk-top", `${Math.max(0, Math.round(this.el.getBoundingClientRect().top + window.scrollY))}px`);
+    this.sep.setAttribute("aria-valuenow", String(Math.round(f * 100)));
+  }
+  wireSplit(sep) {
     const set = (f) => {
-      const c = clampSplit(f);
+      const c = Number.isFinite(f) ? Math.min(0.85, Math.max(0.15, f)) : null;
       if (c === null) return;
-      apply(c);
+      this.applySplit(c);
       saveSplit(c);
     };
     sep.addEventListener("pointerdown", (e) => {
@@ -2404,6 +2718,7 @@ var DesktopLayout = class {
         sep.removeEventListener("pointerup", end);
         sep.removeEventListener("pointercancel", end);
         sep.removeEventListener("lostpointercapture", end);
+        if (this.explicit) this.rememberCustom();
       };
       sep.addEventListener("pointermove", move);
       sep.addEventListener("pointerup", end);
@@ -2415,13 +2730,15 @@ var DesktopLayout = class {
       if (d === 0) return;
       e.preventDefault();
       set((sep.getBoundingClientRect().top - this.el.getBoundingClientRect().top - 8) / window.innerHeight + d);
+      if (this.explicit) this.rememberCustom();
     });
     sep.addEventListener("dblclick", () => {
       try {
         localStorage.removeItem(SPLIT_KEY);
       } catch {
       }
-      apply(null);
+      this.applySplit(null);
+      if (this.explicit) this.rememberCustom();
     });
   }
   applyCols() {
@@ -2463,6 +2780,7 @@ var DesktopLayout = class {
         s2.removeEventListener("pointerup", end);
         s2.removeEventListener("pointercancel", end);
         saveNums(COLS_KEY, this.cols);
+        if (this.explicit) this.rememberCustom();
       };
       s2.addEventListener("pointermove", move);
       s2.addEventListener("pointerup", end);
@@ -2472,6 +2790,7 @@ var DesktopLayout = class {
       delete this.cols[side];
       saveNums(COLS_KEY, this.cols);
       this.applyCols();
+      if (this.explicit) this.rememberCustom();
     });
     return s2;
   }
@@ -2513,6 +2832,7 @@ var DesktopLayout = class {
         s2.removeEventListener("pointerup", end);
         s2.removeEventListener("pointercancel", end);
         saveNums(PANEH_KEY, this.paneH);
+        if (this.explicit) this.rememberCustom();
       };
       s2.addEventListener("pointermove", move);
       s2.addEventListener("pointerup", end);
@@ -2523,93 +2843,300 @@ var DesktopLayout = class {
       delete this.paneH[b];
       saveNums(PANEH_KEY, this.paneH);
       this.arrange(this.last);
+      if (this.explicit) this.rememberCustom();
     });
     this.paneSplits.set(key, s2);
     return s2;
   }
   regionOf(d) {
+    if (this.explicit) {
+      for (const r of REGIONS) if (this.docks[r].sets.some((s2) => s2.panes.includes(d.id))) return r;
+    }
     return this.dock[d.id] ?? d.region ?? "centre";
   }
   modeOf(r) {
+    if (this.explicit) {
+      const m2 = this.docks[r].sets[0]?.mode;
+      if (m2 === "stack" || m2 === "tabs") return m2;
+    }
     const m = this.modes[r];
-    return m !== void 0 && isMode(m) ? m : DEFAULT_MODES[r];
+    return m !== void 0 && isMode2(m) ? m : DEFAULT_MODES[r];
   }
   /** Show a region's panes stacked or as tabs (the layout menu does this) and remember it. */
   setMode(r, m) {
     this.modes[r] = m;
     savePairs(MODES_KEY, this.modes);
+    for (const s2 of this.docks[r].sets) s2.mode = m;
     const sel = this.controls.querySelector(`select[data-region-mode="${r}"]`);
     if (sel instanceof HTMLSelectElement) sel.value = m;
+    if (this.explicit) this.writeLayout();
     this.arrange(this.last);
   }
   /** Show this pane's tab in its region (a tab strip button does this) and remember it. */
   pick(r, id) {
     this.tabs[r] = id;
     savePairs(TAB_KEY, this.tabs);
+    for (const s2 of this.docks[r].sets) if (s2.panes.includes(id)) s2.active = id;
+    if (this.explicit) {
+      if (this.preset === "mine") this.mine = this.captureBody();
+      this.writeLayout();
+    }
     this.arrange(this.last);
   }
   arrange(panes) {
     this.last = panes;
-    const by = { left: [], centre: [], right: [], bottom: [] };
-    for (const p of panes) {
-      this.ensureMenu(p);
-      by[this.regionOf(p.def)].push(p);
-    }
-    for (const r of REGIONS) {
-      const region = this.regions[r];
-      const ps = by[r];
-      const tabbed = this.modeOf(r) === "tabs" && ps.length > 1;
-      const shown = tabbed ? ps.find((p) => p.def.id === this.tabs[r]) ?? ps[0] : void 0;
-      const strip = this.strips[r];
-      if (tabbed) {
-        const ids = ps.map((p) => p.def.id).join(" ");
-        if (strip.dataset["ids"] !== ids) {
-          strip.dataset["ids"] = ids;
-          strip.replaceChildren(
-            ...ps.map((p) => {
-              const b = h("button", { type: "button", role: "tab", class: "region-tab", "data-tab": p.def.id }, p.def.title);
-              b.onclick = () => this.pick(r, p.def.id);
-              return b;
-            })
-          );
-        }
-        for (const b of strip.children) b.setAttribute("aria-selected", String(b.getAttribute("data-tab") === shown?.def.id));
-        if (region.firstElementChild !== strip) region.insertBefore(strip, region.firstElementChild);
-      } else if (strip.parentElement === region) strip.remove();
-      const want = tabbed ? [strip] : [];
-      for (let n = 0; n < ps.length; n++) {
-        const p = ps[n];
-        if (p === void 0) continue;
-        want.push(p.box);
-        p.box.hidden = shown !== void 0 && p !== shown;
-        const next = ps[n + 1];
-        if (!tabbed && next !== void 0) want.push(this.paneSplit(p.def.id, next.def.id));
-        if (tabbed || ps.length < 2) p.box.style.flex = "1 1 auto";
-        else {
-          const px = this.paneH[p.def.id];
-          p.box.style.flex = px === void 0 ? "1 1 0" : `0 0 ${Math.round(px)}px`;
-        }
-      }
-      for (let i = 0; i < want.length; i++) {
-        const node = want[i];
-        if (node !== void 0 && region.children[i] !== node) region.insertBefore(node, region.children[i] ?? null);
-      }
-      while (region.children.length > want.length) region.lastElementChild?.remove();
-      region.dataset["empty"] = ps.length === 0 ? "1" : "0";
-      region.dataset["mode"] = tabbed ? "tabs" : "stack";
-    }
-    this.el.dataset["nobottom"] = by.bottom.length === 0 ? "1" : "0";
-    this.el.dataset["noleft"] = by.left.length === 0 ? "1" : "0";
-    this.el.dataset["noright"] = by.right.length === 0 ? "1" : "0";
-    this.el.dataset["regions"] = REGIONS.filter((r) => by[r].length > 0).join(" ");
+    if (this.explicit) this.reconcile(panes);
+    else this.rebuildDefaults(panes);
+    for (const p of panes) this.ensureMenu(p);
+    for (const r of REGIONS) this.renderRegion(r);
+    const n = (r) => this.docks[r].sets.reduce((a, s2) => a + s2.panes.length, 0);
+    this.el.dataset["nobottom"] = n("bottom") === 0 ? "1" : "0";
+    this.el.dataset["noleft"] = n("left") === 0 ? "1" : "0";
+    this.el.dataset["noright"] = n("right") === 0 ? "1" : "0";
+    this.el.dataset["regions"] = REGIONS.filter((r) => n(r) > 0).join(" ");
+    this.el.dataset["collapseLeft"] = this.docks.left.collapsed ? "1" : "0";
+    this.el.dataset["collapseRight"] = this.docks.right.collapsed ? "1" : "0";
+    this.el.dataset["collapseBottom"] = this.docks.bottom.collapsed ? "1" : "0";
+    this.syncFolds();
+    this.syncSelects();
+    this.pruneEls();
   }
   /** Move a pane to a region (the dock menu does this) and remember it. */
   move(id, r) {
-    this.dock[id] = r;
+    if (this.explicit) {
+      this.removePane(id);
+      this.dock[id] = r;
+      let set = this.docks[r].sets[0];
+      if (set === void 0) {
+        set = { id: this.freshId(), panes: [], active: id, mode: this.modeOf(r) };
+        this.docks[r].sets.push(set);
+      }
+      set.panes.push(id);
+      if (r !== "centre") this.docks[r].collapsed = false;
+      this.writeLayout();
+    } else this.dock[id] = r;
     saveDock(this.dock);
     this.arrange(this.last);
   }
+  rebuildDefaults(panes) {
+    const next = blankDocks();
+    for (const p of panes) {
+      const r = this.regionOf(p.def);
+      let set = next[r].sets[0];
+      if (set === void 0) {
+        set = { id: `d-${r}`, panes: [], active: p.def.id, mode: this.modeOf(r) };
+        next[r].sets.push(set);
+      }
+      set.panes.push(p.def.id);
+    }
+    for (const r of REGIONS) {
+      const set = next[r].sets[0];
+      const first = set?.panes[0];
+      if (set === void 0 || first === void 0) continue;
+      const want = this.tabs[r];
+      set.active = want !== void 0 && set.panes.includes(want) ? want : first;
+    }
+    this.docks = next;
+  }
+  reconcile(panes) {
+    const ids = new Set(panes.map((p) => p.def.id));
+    const seen = /* @__PURE__ */ new Set();
+    for (const r of REGIONS) {
+      const sets = [];
+      for (const s2 of this.docks[r].sets) {
+        const keep = s2.panes.filter((id) => ids.has(id) && !seen.has(id));
+        for (const id of keep) seen.add(id);
+        const first = keep[0];
+        if (first === void 0) continue;
+        const n = { id: s2.id, panes: keep, active: keep.includes(s2.active) ? s2.active : first, mode: s2.mode };
+        if (s2.size !== void 0) n.size = s2.size;
+        sets.push(n);
+      }
+      this.docks[r] = { collapsed: this.docks[r].collapsed, sets };
+    }
+    for (const p of panes) {
+      if (seen.has(p.def.id) || this.drag?.id === p.def.id) continue;
+      const r = this.dock[p.def.id] ?? p.def.region ?? "centre";
+      let set = this.docks[r].sets[0];
+      if (set === void 0) {
+        set = { id: this.freshId(), panes: [], active: p.def.id, mode: DEFAULT_MODES[r] };
+        this.docks[r].sets.push(set);
+      }
+      set.panes.push(p.def.id);
+    }
+  }
+  /** Copy the legacy placement into docks so a drag has something to edit. Does not write storage. */
+  materialize() {
+    if (this.explicit) return;
+    this.rebuildDefaults(this.last);
+    this.explicit = true;
+  }
+  renderRegion(r) {
+    const region = this.regions[r];
+    const dock = this.docks[r];
+    region.dataset["collapsed"] = dock.collapsed ? "1" : "0";
+    const byId = new Map(this.last.map((p) => [p.def.id, p]));
+    const want = [];
+    const fold = r === "centre" ? void 0 : this.folds[r];
+    if (fold !== void 0) want.push(fold);
+    const multi = dock.sets.length > 1;
+    for (let i = 0; i < dock.sets.length; i++) {
+      const set = dock.sets[i];
+      const next = dock.sets[i + 1];
+      if (set === void 0) continue;
+      const el5 = this.dockSetEl(set.id);
+      if (multi && set.size !== void 0) el5.style.flex = `0 0 ${Math.round(set.size)}px`;
+      else el5.style.flex = multi ? "1 1 0" : "1 1 auto";
+      this.renderSet(r, set, el5, byId);
+      want.push(el5);
+      if (next !== void 0) want.push(this.setSplit(set.id, next.id));
+    }
+    this.placeChildren(region, want);
+    const count = dock.sets.reduce((a, s2) => a + s2.panes.length, 0);
+    const only = dock.sets.length === 1 ? dock.sets[0] : void 0;
+    const tabbed = only !== void 0 && only.mode === "tabs" && only.panes.length > 1;
+    region.dataset["empty"] = count === 0 ? "1" : "0";
+    region.dataset["mode"] = tabbed ? "tabs" : "stack";
+  }
+  renderSet(r, set, el5, byId) {
+    const members = [];
+    for (const id of set.panes) {
+      const p = byId.get(id);
+      if (p !== void 0) members.push(p);
+    }
+    const tabbed = set.mode === "tabs" && members.length > 1;
+    const shown = tabbed ? members.find((p) => p.def.id === set.active) ?? members[0] : void 0;
+    const want = [];
+    if (tabbed) {
+      const strip = this.stripFor(set.id, r);
+      const ids = members.map((p) => p.def.id).join(" ");
+      if (strip.dataset["ids"] !== ids) {
+        strip.dataset["ids"] = ids;
+        strip.replaceChildren(...members.map((p) => this.tabButton(r, p)));
+      }
+      for (const b of strip.children) b.setAttribute("aria-selected", String(b.getAttribute("data-tab") === shown?.def.id));
+      want.push(strip);
+    }
+    for (let n = 0; n < members.length; n++) {
+      const p = members[n];
+      const next = members[n + 1];
+      if (p === void 0) continue;
+      want.push(p.box);
+      p.box.hidden = shown !== void 0 && p !== shown;
+      if (!tabbed && next !== void 0) want.push(this.paneSplit(p.def.id, next.def.id));
+      if (tabbed || members.length < 2) p.box.style.flex = "1 1 auto";
+      else {
+        const px = this.paneH[p.def.id];
+        p.box.style.flex = px === void 0 ? "1 1 0" : `0 0 ${Math.round(px)}px`;
+      }
+    }
+    this.placeChildren(el5, want);
+  }
+  placeChildren(parent, want) {
+    for (let i = 0; i < want.length; i++) {
+      const node = want[i];
+      if (node !== void 0 && parent.children[i] !== node) parent.insertBefore(node, parent.children[i] ?? null);
+    }
+    while (parent.children.length > want.length) parent.lastElementChild?.remove();
+  }
+  dockSetEl(id) {
+    let el5 = this.setEls.get(id);
+    if (el5 === void 0) {
+      el5 = h("div", { class: "dock-set", "data-set": id });
+      this.setEls.set(id, el5);
+    }
+    return el5;
+  }
+  stripFor(id, r) {
+    let strip = this.stripEls.get(id);
+    if (strip === void 0) {
+      strip = h("div", { class: "region-tabs", role: "tablist", "aria-label": `${r} panes` });
+      this.stripEls.set(id, strip);
+    }
+    return strip;
+  }
+  tabButton(r, p) {
+    const b = h("button", { type: "button", role: "tab", class: "region-tab", "data-tab": p.def.id }, p.def.title);
+    b.addEventListener("pointerdown", (e) => this.arm(e, p.def.id));
+    b.addEventListener("click", (e) => {
+      if (this.swallowClick) {
+        this.swallowClick = false;
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      this.pick(r, p.def.id);
+    });
+    return b;
+  }
+  setSplit(aId, bId) {
+    const key = `${aId}|${bId}`;
+    const have = this.setSplits.get(key);
+    if (have !== void 0) return have;
+    const s2 = h("div", {
+      class: "pane-split pane-split-y",
+      role: "separator",
+      "aria-orientation": "horizontal",
+      tabindex: "0",
+      title: "drag to resize; double-click to reset",
+      "data-set-split": key
+    });
+    const find2 = (id) => {
+      for (const r of REGIONS) {
+        const hit = this.docks[r].sets.find((x) => x.id === id);
+        if (hit !== void 0) return hit;
+      }
+      return void 0;
+    };
+    s2.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      const elA = this.setEls.get(aId);
+      const elB = this.setEls.get(bId);
+      const setA = find2(aId);
+      const setB = find2(bId);
+      if (elA === void 0 || elB === void 0 || setA === void 0 || setB === void 0) return;
+      e.preventDefault();
+      const y0 = e.clientY;
+      const hA = elA.getBoundingClientRect().height;
+      const hB = elB.getBoundingClientRect().height;
+      try {
+        s2.setPointerCapture(e.pointerId);
+      } catch {
+      }
+      const move = (m) => {
+        const nextA = Math.round(Math.min(hA + hB - PANE_MIN, Math.max(PANE_MIN, hA + (m.clientY - y0))));
+        const nextB = Math.round(hA + hB - nextA);
+        setA.size = nextA;
+        setB.size = nextB;
+        elA.style.flex = `0 0 ${nextA}px`;
+        elB.style.flex = `0 0 ${nextB}px`;
+      };
+      const end = () => {
+        s2.removeEventListener("pointermove", move);
+        s2.removeEventListener("pointerup", end);
+        s2.removeEventListener("pointercancel", end);
+        if (this.explicit) this.rememberCustom();
+      };
+      s2.addEventListener("pointermove", move);
+      s2.addEventListener("pointerup", end);
+      s2.addEventListener("pointercancel", end);
+    });
+    s2.addEventListener("dblclick", () => {
+      const setA = find2(aId);
+      const setB = find2(bId);
+      if (setA !== void 0) delete setA.size;
+      if (setB !== void 0) delete setB.size;
+      this.arrange(this.last);
+      if (this.explicit) this.rememberCustom();
+    });
+    this.setSplits.set(key, s2);
+    return s2;
+  }
   ensureMenu(p) {
+    if (p.header.dataset["dragArm"] !== "1") {
+      p.header.dataset["dragArm"] = "1";
+      p.header.addEventListener("pointerdown", (e) => this.arm(e, p.def.id));
+    }
     if (p.header.querySelector("select.dock") !== null) return;
     const sel = h("select", { class: "dock", "aria-label": `dock ${p.def.title}` });
     for (const r of REGIONS) sel.append(h("option", { value: r }, r));
@@ -2619,6 +3146,355 @@ var DesktopLayout = class {
       if (r !== void 0) this.move(p.def.id, r);
     };
     p.header.append(sel);
+  }
+  syncSelects() {
+    if (this.drag !== null) return;
+    for (const p of this.last) {
+      const sel = p.header.querySelector("select.dock");
+      if (!(sel instanceof HTMLSelectElement)) continue;
+      const region = this.regionOf(p.def);
+      if (sel.value !== region) sel.value = region;
+    }
+  }
+  syncFolds() {
+    const glyph = (r, c) => {
+      if (r === "bottom") return c ? "\u02C4" : "\u02C5";
+      if (r === "left") return c ? "\u203A" : "\u2039";
+      return c ? "\u2039" : "\u203A";
+    };
+    for (const r of FOLDABLE) {
+      const b = this.folds[r];
+      if (b === void 0) continue;
+      const c = this.docks[r].collapsed;
+      b.textContent = glyph(r, c);
+      b.setAttribute("aria-expanded", String(!c));
+      const label = `${c ? "expand" : "collapse"} ${r} dock`;
+      b.setAttribute("aria-label", label);
+      b.title = label;
+    }
+  }
+  syncControls() {
+    if (this.presetSel.value !== this.preset) this.presetSel.value = this.preset;
+    for (const r of REGIONS) {
+      const sel = this.controls.querySelector(`select[data-region-mode="${r}"]`);
+      if (sel instanceof HTMLSelectElement && sel.value !== this.modeOf(r)) sel.value = this.modeOf(r);
+    }
+    this.syncFolds();
+  }
+  toggleCollapse(r) {
+    this.materialize();
+    this.docks[r].collapsed = !this.docks[r].collapsed;
+    this.arrange(this.last);
+    this.rememberCustom();
+  }
+  arm(e, id) {
+    if (this.armed || this.drag !== null) return;
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    const host = e.currentTarget;
+    if (!(host instanceof HTMLElement)) return;
+    if (host.classList.contains("pane-head") && e.target instanceof Element && e.target.closest("select, input, button, textarea, a") !== null) return;
+    this.armed = true;
+    const pid2 = e.pointerId;
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    let started = false;
+    const stop = () => {
+      this.armed = false;
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      window.removeEventListener("keydown", key);
+    };
+    const move = (m) => {
+      if (m.pointerId !== pid2) return;
+      if (!started) {
+        if (Math.hypot(m.clientX - x0, m.clientY - y0) < 6) return;
+        started = true;
+        this.swallowClick = true;
+        this.beginDrag(id);
+        try {
+          document.body.setPointerCapture(pid2);
+        } catch {
+        }
+      }
+      m.preventDefault();
+      this.dragMove(m.clientX, m.clientY);
+    };
+    const up = (m) => {
+      if (m.pointerId !== pid2) return;
+      stop();
+      if (started) this.endDrag(m.type === "pointercancel" ? "cancel" : "drop");
+    };
+    const key = (k) => {
+      if (k.key !== "Escape" || !started) return;
+      k.preventDefault();
+      stop();
+      this.endDrag("cancel");
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    window.addEventListener("keydown", key);
+  }
+  beginDrag(id) {
+    const wasExplicit = this.explicit;
+    this.materialize();
+    const snap2 = cloneDocks(this.docks);
+    this.removePane(id);
+    this.drag = { id, snap: snap2, wasExplicit };
+    this.el.dataset["drag"] = "1";
+    this.arrange(this.last);
+    const title = this.last.find((p) => p.def.id === id)?.def.title ?? id;
+    this.ghost = h("div", { class: "dock-ghost", "aria-hidden": "true" }, title);
+    document.body.append(this.ghost);
+    this.dropLayer = h("div", { class: "drop-layer", "aria-hidden": "true" });
+    document.body.append(this.dropLayer);
+    document.body.classList.add("dock-dragging");
+  }
+  endDrag(why) {
+    const drag = this.drag;
+    if (drag === null) return;
+    const hot = why === "drop" ? this.hot : null;
+    this.drag = null;
+    this.hot = null;
+    this.clearChrome();
+    if (hot !== null) {
+      this.dropPane(drag.id, hot);
+      this.arrange(this.last);
+      this.rememberCustom();
+    } else {
+      this.docks = drag.snap;
+      this.explicit = drag.wasExplicit;
+      this.arrange(this.last);
+    }
+    setTimeout(() => {
+      this.swallowClick = false;
+    }, 0);
+  }
+  clearChrome() {
+    delete this.el.dataset["drag"];
+    this.ghost?.remove();
+    this.ghost = null;
+    this.dropLayer?.remove();
+    this.dropLayer = null;
+    document.body.classList.remove("dock-dragging");
+  }
+  removePane(id) {
+    for (const r of REGIONS) {
+      const sets = [];
+      for (const s2 of this.docks[r].sets) {
+        if (!s2.panes.includes(id)) {
+          sets.push(s2);
+          continue;
+        }
+        const panes = s2.panes.filter((x) => x !== id);
+        const first = panes[0];
+        if (first === void 0) continue;
+        const n = { id: s2.id, panes, active: panes.includes(s2.active) ? s2.active : first, mode: s2.mode };
+        if (s2.size !== void 0) n.size = s2.size;
+        sets.push(n);
+      }
+      this.docks[r] = { collapsed: this.docks[r].collapsed, sets };
+    }
+  }
+  dropPane(id, hot) {
+    const dock = this.docks[hot.region];
+    if (hot.kind === "below" && hot.setId !== "") {
+      const i = dock.sets.findIndex((s2) => s2.id === hot.setId);
+      const neu = { id: this.freshId(), panes: [id], active: id, mode: "tabs" };
+      if (i < 0) dock.sets.push(neu);
+      else dock.sets.splice(i + 1, 0, neu);
+    } else {
+      const set = dock.sets.find((s2) => s2.id === hot.setId);
+      if (set === void 0) dock.sets.push({ id: this.freshId(), panes: [id], active: id, mode: "tabs" });
+      else {
+        set.panes.push(id);
+        set.active = id;
+        set.mode = "tabs";
+      }
+      if (dock.sets.length === 1) this.modes[hot.region] = "tabs";
+    }
+    this.dock[id] = hot.region;
+    if (hot.region !== "centre") dock.collapsed = false;
+  }
+  freshId() {
+    this.seq += 1;
+    return `s${this.seq}`;
+  }
+  dragMove(x, y) {
+    if (this.drag === null) return;
+    if (this.ghost !== null) {
+      this.ghost.style.left = `${Math.round(x + 14)}px`;
+      this.ghost.style.top = `${Math.round(y + 14)}px`;
+    }
+    const zones = this.zones();
+    const hot = this.zoneAt(zones, x, y);
+    this.hot = hot === null ? null : { region: hot.region, setId: hot.setId, kind: hot.kind };
+    this.paintZones(zones, hot);
+  }
+  zones() {
+    const out = [];
+    for (const r of REGIONS) {
+      const region = this.regions[r];
+      const rect = region.getBoundingClientRect();
+      if (rect.width < 8 || rect.height < 8) continue;
+      const dock = this.docks[r];
+      if (dock.collapsed || dock.sets.length === 0) {
+        out.push({ region: r, setId: dock.sets[0]?.id ?? "", kind: "tabs", left: rect.left, top: rect.top, width: rect.width, height: rect.height });
+        continue;
+      }
+      const els = [...region.querySelectorAll(":scope > .dock-set")];
+      for (let i = 0; i < dock.sets.length; i++) {
+        const set = dock.sets[i];
+        const el5 = els[i];
+        if (set === void 0 || !(el5 instanceof HTMLElement)) continue;
+        const sr = el5.getBoundingClientRect();
+        const tab = el5.querySelector(":scope > .region-tabs");
+        const tabBottom = tab instanceof HTMLElement ? tab.getBoundingClientRect().bottom : sr.top;
+        const splitY = Math.max(sr.top + sr.height / 2, tabBottom);
+        const tabsH = splitY - sr.top;
+        const belowH = sr.bottom - splitY;
+        if (tabsH >= 8) out.push({ region: r, setId: set.id, kind: "tabs", left: sr.left, top: sr.top, width: sr.width, height: tabsH });
+        if (belowH >= 8) out.push({ region: r, setId: set.id, kind: "below", left: sr.left, top: splitY, width: sr.width, height: belowH });
+      }
+    }
+    return out;
+  }
+  zoneAt(zones, x, y) {
+    let hit = null;
+    for (const z of zones) if (x >= z.left && x < z.left + z.width && y >= z.top && y < z.top + z.height) hit = z;
+    return hit;
+  }
+  paintZones(zones, hot) {
+    if (this.dropLayer === null) return;
+    this.dropLayer.replaceChildren(
+      ...zones.map((z) => {
+        const d = h("div", { class: z === hot ? "drop-zone drop-hot" : "drop-zone", "data-region": z.region, "data-kind": z.kind });
+        d.style.left = `${z.left}px`;
+        d.style.top = `${z.top}px`;
+        d.style.width = `${z.width}px`;
+        d.style.height = `${z.height}px`;
+        return d;
+      })
+    );
+  }
+  paneList() {
+    const out = [];
+    for (const p of this.last) {
+      const region = p.def.region;
+      out.push(region === void 0 ? { id: p.def.id } : { id: p.def.id, region });
+    }
+    return out;
+  }
+  applyPreset(name2) {
+    if (name2 === "mine") this.install(this.mine ?? presetBody("default", this.paneList()), "mine");
+    else this.install(presetBody(name2, this.paneList()), name2);
+  }
+  install(body, preset) {
+    this.docks = cloneDocks(body.docks);
+    this.explicit = true;
+    this.preset = preset;
+    this.cols = {};
+    if (body.cols.left !== void 0) this.cols["left"] = body.cols.left;
+    if (body.cols.right !== void 0) this.cols["right"] = body.cols.right;
+    this.paneH = {};
+    saveNums(PANEH_KEY, this.paneH);
+    this.applyCols();
+    this.applySplit(body.split ?? null);
+    if (this.splitValue !== null) saveSplit(this.splitValue);
+    else {
+      try {
+        localStorage.removeItem(SPLIT_KEY);
+      } catch {
+      }
+    }
+    this.mirrorLegacy();
+    this.writeLayout();
+    this.arrange(this.last);
+    this.syncControls();
+  }
+  resetLayout() {
+    this.explicit = false;
+    this.docks = blankDocks();
+    this.dock = {};
+    this.modes = {};
+    this.tabs = {};
+    this.cols = {};
+    this.paneH = {};
+    this.mine = null;
+    this.preset = "default";
+    for (const k of [LAYOUT_KEY, KEY2, MODES_KEY, TAB_KEY, COLS_KEY, SPLIT_KEY, PANEH_KEY]) {
+      try {
+        localStorage.removeItem(k);
+      } catch {
+      }
+    }
+    this.applyCols();
+    this.applySplit(null);
+    this.arrange(this.last);
+    this.syncControls();
+  }
+  captureBody() {
+    const docks = cloneDocks(this.docks);
+    const cols = colsOf(this.cols);
+    if (this.splitValue === null) return { docks, cols };
+    return { docks, cols, split: this.splitValue };
+  }
+  rememberCustom() {
+    this.explicit = true;
+    this.preset = "mine";
+    this.mine = this.captureBody();
+    this.mirrorLegacy();
+    this.writeLayout();
+    this.syncControls();
+  }
+  mirrorLegacy() {
+    const dock = {};
+    const modes = {};
+    const tabs = {};
+    for (const r of REGIONS) {
+      const first = this.docks[r].sets[0];
+      if (first !== void 0) {
+        modes[r] = first.mode;
+        tabs[r] = first.active;
+      }
+      for (const s2 of this.docks[r].sets) for (const id of s2.panes) dock[id] = r;
+    }
+    this.dock = dock;
+    this.modes = modes;
+    this.tabs = tabs;
+    saveDock(dock);
+    savePairs(MODES_KEY, modes);
+    savePairs(TAB_KEY, tabs);
+    saveNums(COLS_KEY, this.cols);
+  }
+  writeLayout() {
+    const cols = colsOf(this.cols);
+    const file = this.splitValue === null ? { v: 1, docks: this.docks, cols, preset: this.preset, mine: this.mine } : { v: 1, docks: this.docks, cols, split: this.splitValue, preset: this.preset, mine: this.mine };
+    try {
+      localStorage.setItem(LAYOUT_KEY, serializeLayout(file));
+    } catch {
+    }
+  }
+  pruneEls() {
+    const ids = /* @__PURE__ */ new Set();
+    for (const r of REGIONS) for (const s2 of this.docks[r].sets) ids.add(s2.id);
+    for (const [id, el5] of this.setEls) {
+      if (ids.has(id)) continue;
+      el5.remove();
+      this.setEls.delete(id);
+    }
+    for (const [id, el5] of this.stripEls) {
+      if (ids.has(id)) continue;
+      el5.remove();
+      this.stripEls.delete(id);
+    }
+    for (const [key, el5] of this.setSplits) {
+      const [a, b] = key.split("|");
+      if (a !== void 0 && b !== void 0 && ids.has(a) && ids.has(b)) continue;
+      el5.remove();
+      this.setSplits.delete(key);
+    }
   }
 };
 
