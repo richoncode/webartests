@@ -22318,6 +22318,8 @@ function timelinePane(store, opts) {
           if (cmpInfo.textContent !== cmp) cmpInfo.textContent = cmp;
         }
         liveBtn.disabled = live || liveH === null;
+        const pressed = live ? "true" : "false";
+        if (liveBtn.getAttribute("aria-pressed") !== pressed) liveBtn.setAttribute("aria-pressed", pressed);
         opts.onPaint?.(stats, performance.now() - t0);
       };
       const marksLayer = (now, nodes, liveH) => {
@@ -22398,19 +22400,57 @@ function timelinePane(store, opts) {
         return { x: e.clientX - r.left, y: e.clientY - r.top };
       };
       const hOfX = (x) => vp === null || overFit === null ? null : hAt(vp, columnAtCss(x, overFit.dpr));
+      const zoomAt = (steps, clientX, clientY) => {
+        if (vp === null || overFit === null || steps === 0) return;
+        const r = over.getBoundingClientRect();
+        moved();
+        vp = zoomAbout(vp, steps, columnAtCss(clientX - r.left, overFit.dpr));
+        colUs = vp.colUs;
+      };
+      let gesturing = false;
+      let gScale = 1;
+      let gAcc = 0;
+      const onGesture = (e) => {
+        e.preventDefault();
+        const scale = Reflect.get(e, "scale");
+        const clientX = Reflect.get(e, "clientX");
+        const clientY = Reflect.get(e, "clientY");
+        if (e.type === "gesturestart") {
+          gesturing = true;
+          gScale = typeof scale === "number" && scale > 0 ? scale : 1;
+          gAcc = 0;
+          return;
+        }
+        if (e.type === "gestureend") {
+          gesturing = false;
+          return;
+        }
+        if (typeof scale !== "number" || !(scale > 0) || typeof clientX !== "number" || typeof clientY !== "number") return;
+        if (!gesturing) {
+          gesturing = true;
+          gScale = 1;
+          gAcc = 0;
+        }
+        const prev = gScale;
+        gScale = scale;
+        gAcc += Math.log(scale / prev);
+        const unit = Math.log(1.25);
+        const steps = Math.trunc(gAcc / unit);
+        if (steps === 0) return;
+        gAcc -= steps * unit;
+        zoomAt(-steps, clientX, clientY);
+      };
       const onWheel = (e) => {
         if (vp === null || overFit === null) return;
         if (e.ctrlKey || e.metaKey) {
-          if (e.deltaY === 0) return;
           e.preventDefault();
+          if (gesturing || e.deltaY === 0) return;
           panAcc = 0;
           wheelAcc += e.deltaMode === 0 ? e.deltaY : e.deltaY * 100;
           const steps = Math.trunc(wheelAcc / 100);
           if (steps === 0) return;
           wheelAcc -= steps * 100;
-          moved();
-          vp = zoomAbout(vp, steps, columnAtCss(local(e).x, overFit.dpr));
-          colUs = vp.colUs;
+          zoomAt(steps, e.clientX, e.clientY);
           return;
         }
         const ax = Math.abs(e.deltaX);
@@ -22531,6 +22571,9 @@ function timelinePane(store, opts) {
         moved();
       });
       over.addEventListener("wheel", onWheel, { passive: false });
+      over.addEventListener("gesturestart", onGesture, { passive: false });
+      over.addEventListener("gesturechange", onGesture, { passive: false });
+      over.addEventListener("gestureend", onGesture, { passive: false });
       over.addEventListener("pointerdown", onDown);
       over.addEventListener("pointermove", onMove);
       over.addEventListener("pointerup", onUp);
