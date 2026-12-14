@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ball system — how the pieces connect</title>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0d0d0d; color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 15px; line-height: 1.7; min-height: 100vh;
+    padding: 60px 24px 80px;
+  }
+  a.back { display: inline-block; margin-bottom: 40px; color: #555; text-decoration: none; font-size: 14px; border: 0; }
+  a.back:hover { color: #aaa; }
+  .page { max-width: 960px; margin: 0 auto; }
+  .kicker { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: #5b9bd5; margin-bottom: 8px; }
+  h1 { font-size: 32px; font-weight: 800; letter-spacing: -0.4px; margin-bottom: 8px; }
+  .lede { color: #888; font-size: 15px; line-height: 1.6; max-width: 720px; margin-bottom: 18px; }
+  a { color: #5b9bd5; text-decoration: none; border-bottom: 1px solid #5b9bd544; }
+  a.back { border-bottom: none; }
+  a:hover { border-bottom-color: #5b9bd5; }
+  code, .mono { font-family: 'SF Mono', 'Fira Code', monospace; font-size: 12.5px; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; list-style: none; }
+  .legend li { display: flex; align-items: center; gap: 6px; color: #888; font-size: 12px; }
+  .swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid; }
+  .swatch.mcu { background: #2a2116; border-color: #f0a040; }
+  .swatch.host { background: #1e2d40; border-color: #5b9bd5; }
+  .swatch.browser { background: #1a2a1a; border-color: #4caf50; }
+  .swatch.build { background: #1c1c1c; border-color: #888; }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 18px; }
+  button.mode, button.ar, button.close {
+    font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px; min-height: 44px;
+  }
+  button.mode {
+    background: #1e2d40; color: #fff; border: 1px solid #5b9bd5;
+  }
+  button.mode[aria-pressed="true"] { background: #5b9bd5; color: #0d0d0d; }
+  button.ar { background: #1a1a1a; color: #ccc; border: 1px solid #333; }
+  button.ar:disabled { opacity: 0.3; cursor: default; }
+  button.close { background: transparent; color: #888; border: 0; padding: 8px; min-height: 44px; }
+
+  .layout { display: block; }
+
+  .lane { margin-bottom: 8px; }
+  .lane h2, h2.edge-h {
+    font-size: 12px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase;
+    color: #666; margin: 14px 0 8px;
+  }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; }
+  .join {
+    flex: 0 0 92px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2px; text-align: center; color: #9ec9ea; min-height: 92px;
+  }
+  .join .arr { color: #5b9bd5; font-size: 18px; line-height: 1; }
+  .join .via { font-family: 'SF Mono', 'Fira Code', monospace; font-size: 10px; line-height: 1.3; color: #9ec9ea; }
+  .edges { list-style: none; margin: 18px 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; }
+  .edges li {
+    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; align-items: baseline;
+    background: #141414; border: 1px solid #2a2a2a; border-radius: 8px; padding: 6px 8px;
+    font-size: 12px; color: #ccc;
+  }
+  .edges .route { min-width: 0; }
+  .edges .arr { color: #5b9bd5; padding: 0 4px; }
+  .edges .via { font-family: 'SF Mono', 'Fira Code', monospace; font-size: 11px; color: #9ec9ea; }
+  .note {
+    color: #888; font-size: 13px; line-height: 1.5; margin: 8px 0 4px;
+  }
+  .transport {
+    margin: 12px 0; padding: 8px 12px; border-radius: 8px;
+    background: #141414; border: 1px dashed #333; color: #9ec9ea;
+    font-family: 'SF Mono', 'Fira Code', monospace; font-size: 12px; line-height: 1.45;
+    text-align: center;
+  }
+
+  button.block {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+    text-align: left; flex: 1 1 148px; width: auto; min-width: 140px; min-height: 92px; padding: 12px 12px 10px;
+    border-radius: 14px; cursor: pointer; font: inherit; color: #fff;
+    background: #1a1a1a; border: 1px solid #2a2a2a;
+  }
+  button.block:hover, button.block:focus-visible { border-color: #aaa; outline: none; }
+  button.block[aria-pressed="true"] { box-shadow: 0 0 0 1px #fff; }
+  button.block.mcu { background: #241c12; border-color: #f0a04088; }
+  button.block.host { background: #1e2d40; border-color: #5b9bd588; }
+  button.block.browser { background: #172418; border-color: #4caf5088; }
+  button.block.build { background: #1a1a1a; border-color: #666; }
+  .btitle { font-size: 14px; font-weight: 650; line-height: 1.3; }
+  .bweb {
+    font-size: 10px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase;
+    color: #aaa; border: 1px solid #444; border-radius: 20px; padding: 2px 7px;
+  }
+  button.block .bweb.in { color: #8dce8f; border-color: #4caf5066; }
+  button.block .bweb.out { color: #e0a090; border-color: #e74c3c66; }
+  button.block .bweb.partial { color: #f0a040; border-color: #f0a04066; }
+
+  .diagram { position: relative; }
+
+  #panel {
+    background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 16px; padding: 16px 16px 18px;
+    position: fixed; z-index: 5; top: 24px; right: 24px; width: min(340px, calc(100vw - 32px));
+    max-height: calc(100vh - 48px); overflow: auto;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+  }
+  #panel h2 { font-size: 18px; font-weight: 700; margin: 0 18px 8px 0; line-height: 1.3; }
+  #panel .panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  #panel p { color: #bbb; font-size: 14px; line-height: 1.55; margin-bottom: 10px; }
+  #panel .files { list-style: none; margin: 0 0 12px; }
+  #panel .files li { margin: 0 0 4px; }
+  #panel code { color: #ddd; background: #111; border: 1px solid #262626; border-radius: 4px; padding: 1px 5px; }
+  #panel .links { display: flex; flex-direction: column; gap: 6px; }
+  #panel .links a { font-size: 14px; }
+
+  #view-3d[hidden], #panel[hidden], #view-2d[hidden] { display: none; }
+  #stage {
+    position: relative; height: min(72vh, 680px); min-height: 420px;
+    background: #111; border: 1px solid #2a2a2a; border-radius: 16px; overflow: hidden;
+  }
+  #stage canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+  .stage-ui {
+    position: absolute; z-index: 2; left: 12px; right: 12px; bottom: 12px;
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; justify-content: space-between;
+    pointer-events: none;
+  }
+  .stage-ui button, .stage-ui p { pointer-events: auto; }
+  #ar-note {
+    margin: 0; max-width: 460px; color: #ccc; font-size: 13px; line-height: 1.45;
+    background: #0d0d0dcc; border: 1px solid #2a2a2a; border-radius: 8px; padding: 8px 10px;
+  }
+  #three-error { color: #e74c3c; font-size: 14px; margin-top: 10px; }
+
+  @media (max-width: 800px) {
+    body { padding: 40px 16px 60px; }
+    h1 { font-size: 28px; }
+    #panel {
+      top: auto; bottom: 0; left: 0; right: 0; width: auto; max-height: 52vh;
+      border-radius: 16px 16px 0 0;
+    }
+    .join { display: none; }
+    .edges { grid-template-columns: 1fr; }
+    #stage { min-height: 360px; height: 68vh; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    button.block { transition: none; }
+  }
+</style>
+</head>
+<body>
+<a class="back" href="../index.html">← Embedded</a>
+<div class="page">
+  <p class="kicker">Juggle balls</p>
+  <h1>How the ball system fits together</h1>
+  <p class="lede">One map of the hardware, the firmware, the Mac tools, the firmware-exact sim, and Ball Studio. Colour is where that piece runs. A tag says whether the static web build can run it. Click a block for the short version and the paths.</p>
+  <ul class="legend" aria-label="Where each block runs">
+    <li><span class="swatch mcu"></span> Ball MCU</li>
+    <li><span class="swatch host"></span> Host Mac</li>
+    <li><span class="swatch browser"></span> Browser</li>
+    <li><span class="swatch build"></span> Build time</li>
+  </ul>
+  <div class="toolbar">
+    <button type="button" class="mode" id="btn-2d" aria-pressed="true">2D diagram</button>
+    <button type="button" class="mode" id="btn-3d" aria-pressed="false">View in 3D / AR</button>
+  </div>
+
+  <div class="layout" id="layout">
+    <div>
+      <div id="view-2d">
+        <div class="diagram" id="diagram">
+          <section class="lane" data-lane="ball"></section>
+          <p class="transport" id="gap-ball"></p>
+          <section class="lane" data-lane="host"></section>
+          <section class="lane" data-lane="sim"></section>
+          <p class="transport" id="gap-sim"></p>
+          <section class="lane" data-lane="browser"></section>
+          <section class="lane" data-lane="files"></section>
+          <h2 class="edge-h">Every labelled connection</h2>
+          <ul class="edges" id="edges"></ul>
+        </div>
+      </div>
+      <div id="view-3d" hidden>
+        <div id="stage">
+          <div class="stage-ui">
+            <p id="ar-note"></p>
+            <button type="button" class="ar" id="ar-btn" hidden>Enter AR</button>
+          </div>
+        </div>
+        <p id="three-error" hidden></p>
+      </div>
+    </div>
+    <aside id="panel" hidden aria-live="polite"></aside>
+  </div>
+</div>
+
+<script>
+const RUN = {
+  mcu: "Ball MCU",
+  host: "Host Mac",
+  browser: "Browser",
+  build: "Build time"
+};
+const WEB = {
+  in: ["in", "In web build"],
+  out: ["out", "Not in web build"],
+  partial: ["partial", "Partly in web build"],
+  na: ["na", "Not a runtime"]
+};
+
+/** One list drives the 2D cards and the 3D planes. */
+const BLOCKS = [
+  {
+    id: "hw", lane: "ball", run: "mcu", web: "na", col: 0, row: 0,
+    title: "Ball hardware",
+    summary: "Boards that run today are Seeed XIAO nRF52840 modules, with an LSM6DSV320X on a STEVAL-MKI251A read over I2C (TWIM0), RGB LEDs, and a LiPo. JGGLr v1, the carrier for that build, is still in revision and not ordered. The 76.2 mm PETG shell is designed for that carrier; a three-board ball is only a concept study.",
+    files: ["pcb/jgglr/", "pcb/tri_board/", "print/jgglr_shell/", "fw_v2/lib/hal/nrf/"]
+  },
+  {
+    id: "fw", lane: "ball", run: "mcu", web: "out", col: 1, row: 0,
+    title: "fw_v2 on Zephyr",
+    summary: "fw_v2 is a shared library plus lead and ball apps on Zephyr, with the patched BLE controller. A USB control command makes a lead: it sends a 20 ms ADV_NONCONN_IND clock beacon on channel 37, and followers join 20 ms 2M PHY connections (data length 41, up to four, on a 2.5 ms grid) that carry clock, FX programs, status, and optional motion envelopes. A 52 Hz raw IMU stream was measured on that style of connection with no loss; the link is not only that stream, and the beacon is not the older ADV_SCAN_IND scan response.",
+    files: ["fw_v2/lib/", "fw_v2/apps/", "fw_v2/lib/core/cfg.h", "fw_v2/lib/prj_ball.conf", "fw/tools/patch_controller.py", "fw_conn/tools/patch_conn.py"]
+  },
+  {
+    id: "boardd", lane: "host", run: "host", web: "out", col: 0, row: 0,
+    title: "boardd and bctl",
+    summary: "One boardd daemon per board owns that board’s USB CDC port and logs every line. bctl is the CLI for send, status, and flash, and it talks to each daemon over a Unix socket. BLE and USB DFU are separate host tools. On the Mac the studio does not open the serial port itself.",
+    files: ["host/boardd.py", "host/bctl", "host/ble_ota.py", "host/usb_stage.py", "host/tests/"]
+  },
+  {
+    id: "engine", lane: "host", run: "host", web: "partial", col: 1, row: 0,
+    title: "Studio engine",
+    summary: "host/studio runs a patch of modules joined by cables. On the Mac that is one CPython process. The same code runs under Pyodide in the browser, except kinds marked cpython_only. The Pages build’s working preset is standin_play: a stand-in lead, JGGL, and predicted light. sim_relay and juggle_model do not load there.",
+    files: ["host/studio/", "host/studio/presets/standin_play.json", "host/studio/engine/drivers/pyodide_entry.py"]
+  },
+  {
+    id: "jggl", lane: "host", run: "host", web: "in", col: 2, row: 0,
+    title: "JGGL compiler",
+    summary: "JGGL is the show language. host/jggl parses it with a Lark grammar. The language service inside the engine compiles a program; the TypeScript UI does not. Lark is in the Pages bundle, so a stand-in session can commit a program in the browser.",
+    files: ["host/jggl/jggl.lark", "host/jggl/parser.py", "docs/JGGL.md"]
+  },
+  {
+    id: "juggle", lane: "host", run: "host", web: "out", col: 3, row: 0,
+    title: "Juggle model",
+    summary: "The juggle model, with fxsim under it, synthesizes a pattern, hands, and IMU samples. Its module kind is cpython_only, so the browser engine never starts it. On the Mac it can hand the sim an IMU bundle and a truth feed for the oracle.",
+    files: ["host/studio/p3/juggle_model.py", "host/fxsim/"]
+  },
+  {
+    id: "sim", lane: "sim", run: "host", web: "out", col: 0, row: 1,
+    title: "Firmware sim",
+    summary: "sim/sim.c dlopens a private copy of one fw_v2 image per node, so each copy keeps its own state. Each node has a thread, and the medium hands a baton so only one node runs at a time. With --host, every poll writes a T line on the child process’s stdin and reads C lines back.",
+    files: ["sim/sim.c", "sim/med.c", "sim/build.sh"]
+  },
+  {
+    id: "relay", lane: "sim", run: "host", web: "out", col: 1, row: 1,
+    title: "relay.py",
+    summary: "The sim’s co-sim host. It reads the T poll on its stdin, tails the node logs, and answers with C lines. It is not a studio module. The Unix socket is the other side: JSON lines to the driver, not the T/C stream.",
+    files: ["host/studio/ballset/relay.py"]
+  },
+  {
+    id: "simrelay", lane: "sim", run: "host", web: "out", col: 2, row: 1,
+    title: "sim_relay",
+    summary: "The studio’s console link for a simulated set. It launches sim and relay.py. Marked cpython_only because it needs a process and a socket, so the web build cannot start it. The stand-in lead is the link that does run in the browser.",
+    files: ["host/studio/drivers/sim_relay.py", "host/studio/ballset/links/sim_relay.py", "host/studio/ballset/links/standin.py"]
+  },
+  {
+    id: "core", lane: "sim", run: "build", web: "partial", col: 3, row: 1,
+    title: "Shared C core",
+    summary: "core/ is the source for the FX evaluator, the light renderer, the motion envelope, and SHA-256. The firmware build byte-copies those into fw_v2. corebind loads a native library with ctypes on the Mac, and core.wasm (wasi-sdk) under Pyodide. The wasm file is what the web build uses for predicted light.",
+    files: ["core/", "core/host/corebind.py", "core/host/build_wasm.sh", "ui/prep_static.sh"]
+  },
+  {
+    id: "ui", lane: "browser", run: "browser", web: "in", col: 0, row: 0,
+    title: "Studio UI",
+    summary: "TypeScript, bundled with esbuild, CodeMirror in the editor. Panes are Program, Patch, Conductor, Juggle, Status, Inspector, Timeline, Guided take, and Harness. JSON goes to a Mac engine over a WebSocket when ?host= is a ws or wss URL (or when the engine served the page). Otherwise the page uses the worker below.",
+    files: ["ui/src/main.ts", "ui/src/shell/engine_url.ts", "ui/build.mjs", "ui/src/panes/"]
+  },
+  {
+    id: "py", lane: "browser", run: "browser", web: "in", col: 1, row: 0,
+    title: "In-browser engine",
+    summary: "A module worker loads Pyodide, numpy, the Lark wheel, py/bundle.tar.gz, and core.wasm. The page and the worker pass JSON with postMessage. Each UI connection, and the USB bridge, is a MessagePort. This is the path the static Ball Studio page uses for standin_play.",
+    files: ["ui/src/phone/worker.ts", "ui/src/phone/bridge.ts", "host/studio/engine/drivers/pyodide_entry.py"]
+  },
+  {
+    id: "phone", lane: "browser", run: "browser", web: "partial", col: 2, row: 0,
+    title: "Phone and WebUSB",
+    summary: "wired_phone is the field setup: the same Pyodide engine, with the page holding a USB cable to the lead (WebUSB CDC) and posting bridge items on a MessagePort. The static Pages demo does not open USB. That path needs a phone and a ball.",
+    files: ["ui/src/phone/usb_serial.ts", "host/studio/ballset/links/serial.py", "host/studio/presets/"]
+  },
+  {
+    id: "data", lane: "files", run: "build", web: "na", col: 0, row: 0,
+    title: "Captures, shows, snapshots",
+    summary: "captures/ holds recorded streams, shows/jggl_examples holds programs, and snapshots/ holds firmware images that were built to flash. They feed the host tools. The web build bundles studio presets, not the capture archive or the flash images.",
+    files: ["captures/", "shows/jggl_examples/", "snapshots/", "host/studio/presets/"]
+  }
+];
+
+const EDGES = [
+  { from: "hw", to: "fw", label: "I2C TWIM0, LED PWM", short: "I2C + PWM" },
+  { from: "fw", to: "boardd", label: "USB CDC", short: "USB CDC" },
+  { from: "boardd", to: "engine", label: "Unix socket", short: "Unix socket" },
+  { from: "core", to: "fw", label: "byte copy", short: "byte copy" },
+  { from: "jggl", to: "engine", label: "Lark compile", short: "Lark" },
+  { from: "juggle", to: "simrelay", label: "IMU bundle", short: "IMU bundle" },
+  { from: "sim", to: "relay", label: "pipe: T / C lines", short: "pipe T/C" },
+  { from: "relay", to: "simrelay", label: "Unix socket JSON", short: "socket JSON" },
+  { from: "simrelay", to: "engine", label: "console link", short: "console" },
+  { from: "ui", to: "engine", label: "WebSocket JSON", short: "WebSocket" },
+  { from: "ui", to: "py", label: "postMessage", short: "postMessage" },
+  { from: "py", to: "core", label: "wasm calls", short: "wasm" },
+  { from: "phone", to: "fw", label: "WebUSB CDC", short: "WebUSB" },
+  { from: "data", to: "jggl", label: "shows / captures", short: "files" }
+];
+
+const LANES = {
+  ball: {
+    title: "On the ball",
+    note: "Lead to followers: a 20 ms ADV_NONCONN_IND beacon on channel 37. Links: 20 ms, 2M PHY, up to four, on a 2.5 ms grid. The beacon is not an ADV_SCAN_IND scan response."
+  },
+  host: {
+    title: "Host Mac",
+    note: "CPython. The engine reaches real boards only through boardd."
+  },
+  sim: {
+    title: "Still on the Mac — sim and cores",
+    note: "sim_relay and juggle_model are cpython_only. The T/C lines are the sim’s pipe to relay.py. The Unix socket carries JSON from relay.py to the driver."
+  },
+  browser: {
+    title: "Browser",
+    note: "The static page runs standin_play in the worker. A Mac engine is optional, via ?host=."
+  },
+  files: {
+    title: "Files the tools read",
+    note: ""
+  }
+};
+
+const GAPS = {
+  ball: "USB CDC down to the Mac  ·  BLE OTA / DFU back up to a ball",
+  sim: "WebSocket JSON when ?host= is set  ·  otherwise postMessage into the worker"
+};
+
+const byId = Object.fromEntries(BLOCKS.map((b) => [b.id, b]));
+
+function el(tag, attrs, children) {
+  const n = document.createElement(tag);
+  if (attrs) {
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === "class") n.className = v;
+      else if (k === "text") n.textContent = v;
+      else n.setAttribute(k, v);
+    }
+  }
+  for (const c of children || []) n.append(c);
+  return n;
+}
+
+function renderLanes() {
+  for (const [id, meta] of Object.entries(LANES)) {
+    const sec = document.querySelector(`section[data-lane="${id}"]`);
+    sec.replaceChildren();
+    sec.append(el("h2", { text: meta.title }));
+    if (meta.note) sec.append(el("p", { class: "note", text: meta.note }));
+    const blocks = BLOCKS.filter((x) => x.lane === id);
+    const row = el("div", { class: "flow" });
+    blocks.forEach((b, i) => {
+      if (i > 0) {
+        const left = blocks[i - 1].id;
+        const edge = EDGES.find((e) =>
+          (e.from === left && e.to === b.id) || (e.from === b.id && e.to === left));
+        if (edge) {
+          const forward = edge.from === left;
+          row.append(el("div", { class: "join", "aria-hidden": "true" }, [
+            el("span", { class: "arr", text: forward ? "→" : "←" }),
+            el("span", { class: "via", text: edge.label })
+          ]));
+        }
+      }
+      const web = WEB[b.web];
+      const btn = el("button", {
+        type: "button",
+        class: `block ${b.run}`,
+        "data-id": b.id,
+        "aria-pressed": "false"
+      });
+      btn.append(el("span", { class: "btitle", text: b.title }));
+      btn.append(el("span", { class: `bweb ${web[0]}`, text: web[1] }));
+      btn.addEventListener("click", () => openPanel(b.id));
+      row.append(btn);
+    });
+    sec.append(row);
+  }
+  const list = document.getElementById("edges");
+  list.replaceChildren();
+  for (const edge of EDGES) {
+    const route = el("span", { class: "route" });
+    route.append(el("span", { text: byId[edge.from].title }));
+    route.append(el("span", { class: "arr", text: "→" }));
+    route.append(el("span", { text: byId[edge.to].title }));
+    list.append(el("li", {}, [route, el("span", { class: "via", text: edge.label })]));
+  }
+  document.getElementById("gap-ball").textContent = GAPS.ball;
+  document.getElementById("gap-sim").textContent = GAPS.sim;
+}
+
+function openPanel(id) {
+  const b = byId[id];
+  if (!b) return;
+  for (const btn of document.querySelectorAll("button.block")) {
+    btn.setAttribute("aria-pressed", btn.getAttribute("data-id") === id ? "true" : "false");
+  }
+  const panel = document.getElementById("panel");
+  const files = el("ul", { class: "files" });
+  for (const f of b.files) files.append(el("li", {}, [el("code", { text: f })]));
+  const links = el("div", { class: "links" });
+  links.append(el("a", { href: "../ball-studio/", text: "Open Ball Studio" }));
+  links.append(el("a", { href: "../ball-studio-status/", text: "What the browser build runs" }));
+  const head = el("div", { class: "panel-head" });
+  head.append(el("h2", { id: "panel-title", text: b.title }));
+  const close = el("button", { type: "button", class: "close", text: "Close", "aria-label": "Close details" });
+  close.addEventListener("click", closePanel);
+  head.append(close);
+  panel.replaceChildren(
+    head,
+    el("p", { class: "note", text: `${RUN[b.run]} · ${WEB[b.web][1]}` }),
+    el("p", { text: b.summary }),
+    files,
+    links
+  );
+  panel.hidden = false;
+  document.getElementById("layout").classList.add("with-panel");
+  if (window.matchMedia("(max-width: 800px)").matches) {
+    panel.scrollIntoView({ block: "nearest" });
+  }
+}
+
+function closePanel() {
+  document.getElementById("panel").hidden = true;
+  document.getElementById("layout").classList.remove("with-panel");
+  for (const btn of document.querySelectorAll("button.block")) btn.setAttribute("aria-pressed", "false");
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closePanel();
+});
+
+let resizeTimer = 0;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    if (three && !document.getElementById("view-3d").hidden) three.resize();
+  }, 80);
+});
+
+renderLanes();
+
+/* ---------- 3D / AR, same BLOCKS and EDGES ---------- */
+const LAYER_Y = { ball: 2.7, host: 0.9, sim: -0.7, browser: -2.5, files: -4.0 };
+const LAYER_NAME = {
+  ball: "On the ball",
+  host: "Host Mac",
+  sim: "Sim and cores",
+  browser: "Browser",
+  files: "Files"
+};
+const RUN_HEX = { mcu: "#f0a040", host: "#5b9bd5", browser: "#4caf50", build: "#9a9a9a" };
+const RUN_FILL = { mcu: "#2a2116", host: "#1e2d40", browser: "#17301c", build: "#222" };
+
+let three = null;
+
+function makeLabel(title, sub, run) {
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 280;
+  const g = c.getContext("2d");
+  g.fillStyle = RUN_FILL[run];
+  g.fillRect(0, 0, 512, 280);
+  g.strokeStyle = RUN_HEX[run];
+  g.lineWidth = 10;
+  g.strokeRect(8, 8, 496, 264);
+  g.fillStyle = "#ffffff";
+  g.font = "600 40px sans-serif";
+  const words = title.split(" ");
+  let line = "";
+  let y = 78;
+  for (const w of words) {
+    const trial = line ? `${line} ${w}` : w;
+    if (g.measureText(trial).width > 460) {
+      g.fillText(line, 28, y);
+      line = w;
+      y += 48;
+    } else line = trial;
+  }
+  g.fillText(line, 28, y);
+  g.fillStyle = "#c8c8c8";
+  g.font = "28px sans-serif";
+  g.fillText(WEB[sub][1], 28, 240);
+  return c;
+}
+
+async function start3d() {
+  if (three) {
+    three.resize();
+    return;
+  }
+  const stage = document.getElementById("stage");
+  const err = document.getElementById("three-error");
+  let THREE;
+  let OrbitControls;
+  try {
+    THREE = await import("three");
+    ({ OrbitControls } = await import("three/addons/controls/OrbitControls.js"));
+  } catch (e) {
+    err.hidden = false;
+    err.textContent = "The 3D view could not load three.js. The 2D diagram is still available.";
+    return;
+  }
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x111111);
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 100);
+  camera.position.set(4.2, 4.2, 12.5);
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.xr.enabled = true;
+  stage.append(renderer.domElement);
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.set(0, -0.2, 0);
+  controls.enableDamping = true;
+
+  const root = new THREE.Group();
+  scene.add(root);
+  const meshes = new Map();
+
+  for (const lane of Object.keys(LAYER_Y)) {
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(11.2, 1.35),
+      new THREE.MeshBasicMaterial({ color: 0x1a1a1a, transparent: true, opacity: 0.95, side: THREE.DoubleSide })
+    );
+    floor.position.set(0.4, LAYER_Y[lane], -0.05);
+    root.add(floor);
+    const tag = makeFloorTag(THREE, LAYER_NAME[lane]);
+    tag.position.set(-4.15, LAYER_Y[lane] + 0.15, 0.05);
+    root.add(tag);
+  }
+
+  for (const b of BLOCKS) {
+    const tex = new THREE.CanvasTexture(makeLabel(b.title, b.web, b.run));
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.55, 0.86),
+      new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })
+    );
+    const mates = BLOCKS.filter((x) => x.lane === b.lane);
+    const cols = Math.max(...mates.map((x) => x.col)) + 1;
+    mesh.position.set((b.col - (cols - 1) / 2) * 2.55 + 0.35, LAYER_Y[b.lane], 0.05);
+    mesh.userData.id = b.id;
+    root.add(mesh);
+    meshes.set(b.id, mesh);
+  }
+
+  for (const edge of EDGES) {
+    const a = meshes.get(edge.from);
+    const b = meshes.get(edge.to);
+    if (!a || !b) continue;
+    const geo = new THREE.BufferGeometry().setFromPoints([a.position.clone(), b.position.clone()]);
+    root.add(new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0x9ec4e0 })));
+    if (byId[edge.from].lane !== byId[edge.to].lane) continue;
+    const mid = a.position.clone().lerp(b.position, 0.5);
+    const sprite = labelSprite(THREE, edge.short || edge.label);
+    sprite.position.set(mid.x, mid.y, 0.55);
+    root.add(sprite);
+  }
+
+  const ray = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  let down = null;
+  renderer.domElement.addEventListener("pointerdown", (ev) => {
+    down = { x: ev.clientX, y: ev.clientY };
+  });
+  renderer.domElement.addEventListener("pointerup", (ev) => {
+    if (!down || renderer.xr.isPresenting) return;
+    if (Math.hypot(ev.clientX - down.x, ev.clientY - down.y) > 6) return;
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+    ray.setFromCamera(pointer, camera);
+    const hit = ray.intersectObjects([...meshes.values()], false)[0];
+    if (hit && hit.object.userData.id) openPanel(hit.object.userData.id);
+  });
+
+  const reticle = new THREE.Mesh(
+    new THREE.RingGeometry(0.08, 0.11, 32).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0x5b9bd5, side: THREE.DoubleSide })
+  );
+  reticle.matrixAutoUpdate = false;
+  reticle.visible = false;
+  scene.add(reticle);
+
+  let hitSource = null;
+  let placed = false;
+  const arBtn = document.getElementById("ar-btn");
+  const arNote = document.getElementById("ar-note");
+
+  function iosLike() {
+    const ua = navigator.userAgent || "";
+    return /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  }
+
+  const xr = navigator.xr;
+  if (xr && xr.isSessionSupported) {
+    xr.isSessionSupported("immersive-ar").then((ok) => {
+      if (ok) {
+        arBtn.hidden = false;
+        arNote.textContent = "Drag to orbit. Enter AR places this diagram on a real surface.";
+      } else {
+        arNote.textContent = iosLike()
+          ? "AR isn’t supported in iOS Safari. This is the 3D orbit view — drag to look around."
+          : "AR isn’t supported in this browser. Drag to orbit. Enter AR needs WebXR immersive-ar, such as Android Chrome or a Quest or Vision-capable browser.";
+      }
+    }).catch(() => {
+      arNote.textContent = "AR isn’t supported in this browser. Drag to orbit the 3D view.";
+    });
+  } else {
+    arNote.textContent = iosLike()
+      ? "AR isn’t supported in iOS Safari. This is the 3D orbit view — drag to look around."
+      : "AR isn’t supported in this browser. Drag to orbit. Enter AR needs WebXR immersive-ar, such as Android Chrome or a Quest or Vision-capable browser.";
+  }
+
+  arBtn.addEventListener("click", async () => {
+    if (renderer.xr.isPresenting) {
+      const session = renderer.xr.getSession();
+      if (session) await session.end();
+      return;
+    }
+    let session;
+    try {
+      session = await navigator.xr.requestSession("immersive-ar", {
+        requiredFeatures: ["hit-test"],
+        optionalFeatures: ["local-floor"]
+      });
+    } catch (e) {
+      arNote.textContent = iosLike()
+        ? "AR isn’t supported in iOS Safari. Staying in the 3D orbit view."
+        : "This browser did not start an AR session. The 3D orbit view is unchanged.";
+      return;
+    }
+    renderer.xr.setReferenceSpaceType("local");
+    await renderer.xr.setSession(session);
+    controls.enabled = false;
+    placed = false;
+    root.visible = false;
+    const viewer = await session.requestReferenceSpace("viewer");
+    hitSource = await session.requestHitTestSource({ space: viewer });
+    arBtn.textContent = "Exit AR";
+    session.addEventListener("select", () => {
+      if (!reticle.visible) return;
+      root.visible = true;
+      root.position.setFromMatrixPosition(reticle.matrix);
+      root.quaternion.setFromRotationMatrix(reticle.matrix);
+      root.scale.setScalar(0.09);
+      placed = true;
+      reticle.visible = false;
+    });
+    session.addEventListener("end", () => {
+      hitSource = null;
+      placed = false;
+      root.visible = true;
+      root.position.set(0, 0, 0);
+      root.quaternion.identity();
+      root.scale.setScalar(1);
+      reticle.visible = false;
+      controls.enabled = true;
+      arBtn.textContent = "Enter AR";
+      arNote.textContent = "Drag to orbit. Enter AR places this diagram on a real surface.";
+    });
+  });
+
+  function loop(_t, frame) {
+    if (frame && hitSource && !placed) {
+      const ref = renderer.xr.getReferenceSpace();
+      const hits = frame.getHitTestResults(hitSource);
+      if (hits.length && ref) {
+        const pose = hits[0].getPose(ref);
+        if (pose) {
+          reticle.visible = true;
+          reticle.matrix.fromArray(pose.transform.matrix);
+        }
+      } else reticle.visible = false;
+    }
+    if (!renderer.xr.isPresenting) controls.update();
+    renderer.render(scene, camera);
+  }
+
+  function resize() {
+    const w = stage.clientWidth || 640;
+    const h = stage.clientHeight || 480;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false);
+  }
+
+  three = { resize, loop, renderer };
+  resize();
+  renderer.setAnimationLoop(loop);
+}
+
+function makeFloorTag(THREE, text) {
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 96;
+  const g = c.getContext("2d");
+  g.fillStyle = "#9ec9ea";
+  g.font = "600 40px sans-serif";
+  g.fillText(text, 8, 60);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+  const s = new THREE.Sprite(mat);
+  s.scale.set(1.8, 0.34, 1);
+  return s;
+}
+
+function labelSprite(THREE, text) {
+  const c = document.createElement("canvas");
+  c.width = 768;
+  c.height = 160;
+  const g = c.getContext("2d");
+  g.fillStyle = "#163044";
+  g.strokeStyle = "#9ec4e0";
+  g.lineWidth = 6;
+  g.beginPath();
+  g.roundRect(8, 28, 752, 104, 16);
+  g.fill();
+  g.stroke();
+  g.fillStyle = "#f2f7fb";
+  g.font = "600 42px sans-serif";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(text, 384, 80);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+  s.scale.set(1.05, 0.28, 1);
+  s.renderOrder = 2;
+  return s;
+}
+
+function show2d() {
+  document.getElementById("view-2d").hidden = false;
+  document.getElementById("view-3d").hidden = true;
+  document.getElementById("btn-2d").setAttribute("aria-pressed", "true");
+  document.getElementById("btn-3d").setAttribute("aria-pressed", "false");
+  if (three) three.renderer.setAnimationLoop(null);
+}
+
+async function show3d() {
+  closePanel();
+  document.getElementById("view-2d").hidden = true;
+  document.getElementById("view-3d").hidden = false;
+  document.getElementById("btn-2d").setAttribute("aria-pressed", "false");
+  document.getElementById("btn-3d").setAttribute("aria-pressed", "true");
+  await start3d();
+  if (three) {
+    three.resize();
+    three.renderer.setAnimationLoop(three.loop);
+  }
+}
+
+document.getElementById("btn-2d").addEventListener("click", show2d);
+document.getElementById("btn-3d").addEventListener("click", () => { show3d(); });
+</script>
+</body>
+</html>
