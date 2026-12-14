@@ -1058,6 +1058,88 @@ var TransportControl = class extends Observable {
   }
 };
 
+// src/shell/auto_run.ts
+var DEFAULT_PATCH = "standin_play.json";
+function autoPatchFile(raw) {
+  const t2 = (raw ?? "").trim();
+  if (t2 === "" || t2.includes("/") || t2.includes("\\") || t2.includes("..")) return DEFAULT_PATCH;
+  return t2.endsWith(".json") ? t2 : `${t2}.json`;
+}
+function autoRunPlan(search, where) {
+  const q = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+  const auto = q.get("auto");
+  const patch = autoPatchFile(q.get("patch"));
+  const on = auto === "0" ? false : auto === "1" ? true : where.staticPage && !where.hostFromQuery;
+  return { on, patch, label: patch.endsWith(".json") ? patch.slice(0, -5) : patch };
+}
+function autoStatus(label, stage) {
+  const base2 = `auto: loading ${label}`;
+  if (stage === "loading") return base2;
+  if (stage === "starting") return `${base2} \u2192 starting`;
+  return `${base2} \u2192 starting \u2192 committed`;
+}
+function ballNodes(g) {
+  const out = [];
+  for (const m of g?.modules ?? []) {
+    if (m.kind !== "status_model") continue;
+    const balls = m.params?.["balls"];
+    if (!Array.isArray(balls)) continue;
+    for (const n of balls) if (typeof n === "number" && Number.isInteger(n)) out.push(n);
+  }
+  return [...new Set(out)].sort((a, b) => a - b);
+}
+function ballsSynced(records, balls) {
+  if (balls.length === 0) return true;
+  for (const n of balls) {
+    const recs = [...records.values()].filter((r) => r.node === n);
+    if (recs.length === 0 || recs.some((r) => r.fields["sync"]?.v !== "synced")) return false;
+  }
+  return true;
+}
+function waitFrame(pred, ms) {
+  return new Promise((resolve) => {
+    const t0 = performance.now();
+    const tick = () => {
+      if (pred()) resolve(true);
+      else if (performance.now() - t0 >= ms) resolve(false);
+      else requestAnimationFrame(tick);
+    };
+    tick();
+  });
+}
+async function driveAuto(o) {
+  if (!o.plan.on) return "off";
+  const wait = o.wait ?? waitFrame;
+  const label = o.plan.label;
+  o.setStatus(autoStatus(label, "loading"));
+  if (!await wait(() => o.connected(), 12e4)) {
+    o.setStatus(`${autoStatus(label, "loading")} \u2014 no engine`);
+    return "no-connection";
+  }
+  try {
+    o.load();
+  } catch (e) {
+    o.setStatus(`${autoStatus(label, "loading")} \u2014 ${e instanceof Error ? e.message : String(e)}`);
+    return "no-start";
+  }
+  if (!await wait(() => o.canStart(), 3e4)) {
+    o.setStatus(`${autoStatus(label, "loading")} \u2014 Start stayed off`);
+    return "no-start";
+  }
+  o.setStatus(autoStatus(label, "starting"));
+  if (!o.start()) {
+    o.setStatus(`${autoStatus(label, "loading")} \u2014 Start stayed off`);
+    return "no-start";
+  }
+  if (!await wait(() => o.live() && o.synced(), 3e4)) {
+    o.setStatus(`${autoStatus(label, "starting")} \u2014 not synced`);
+    return "no-sync";
+  }
+  o.commit();
+  o.setStatus(autoStatus(label, "committed"));
+  return "committed";
+}
+
 // src/shell/engine_url.ts
 var WS_PATH = "/ws";
 function engineHostHint(protocol) {
@@ -2094,7 +2176,20 @@ function openControl(model) {
     h("h3", {}, title),
     names.length === 0 ? h("p", { class: "open-none" }, "none") : h("ul", {}, ...names.map((n) => {
       const b = h("button", { class: "open-item", type: "button", "data-name": n }, n);
-      b.onclick = () => pick(n);
+      b.addEventListener("pointerdown", (ev) => {
+        if (ev.button !== 0) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        b.dataset["picked"] = "1";
+        pick(n);
+      });
+      b.onclick = () => {
+        if (b.dataset["picked"] === "1") {
+          delete b.dataset["picked"];
+          return;
+        }
+        pick(n);
+      };
       return h("li", {}, b);
     }))
   );
@@ -2113,7 +2208,8 @@ function openControl(model) {
     void model.list().then((l) => {
       if (mine !== gen) return;
       fill(dialog, h("section", { class: "open-group open-overrides" }, h("h3", {}, "Overrides (optional, for the patch picked)"), overrides, problem), group("Patches", "preset", l.presets, (n) => loadWithOverrides(n)), ...l.patches.length > 0 ? [group("Workspace patches", "preset", l.patches, (n) => loadWithOverrides(n, WS_PATCH_ROOT))] : [], group("Takes", "take", l.takes, (n) => (close(), model.openTake(n))));
-      dialog.querySelector("button.open-item")?.focus();
+      dialog.tabIndex = -1;
+      dialog.focus();
     });
   };
   return { el: el5, dispose: close };
@@ -2269,7 +2365,7 @@ var DesktopLayout = class {
       };
       this.controls.append(h("label", { class: "layout-row" }, `${r} `, sel));
     }
-    const sep = h("div", { class: "split-sep", role: "separator", "aria-orientation": "horizontal", "aria-valuemin": String(Math.round(SPLIT_MIN * 100)), "aria-valuemax": String(Math.round(SPLIT_MAX * 100)), "aria-label": "resize the top and bottom regions", tabindex: "0", title: "drag to resize; double-click to reset" });
+    const sep = h("div", { class: "pane-split pane-split-y split-sep", role: "separator", "aria-orientation": "horizontal", "aria-valuemin": String(Math.round(SPLIT_MIN * 100)), "aria-valuemax": String(Math.round(SPLIT_MAX * 100)), "aria-label": "resize the top and bottom regions", tabindex: "0", title: "drag to resize; double-click to reset" });
     const vLeft = this.colSplit("left");
     const vRight = this.colSplit("right");
     this.el = h("main", { class: "desktop" }, sep, this.regions.left, vLeft, this.regions.centre, vRight, this.regions.right, this.regions.bottom);
@@ -2295,6 +2391,7 @@ var DesktopLayout = class {
       saveSplit(c);
     };
     sep.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
       e.preventDefault();
       try {
         sep.setPointerCapture(e.pointerId);
@@ -22074,6 +22171,9 @@ function timelinePane(store, opts) {
       wrap.append(base2, marksCv, over);
       body.append(gutter2, wrap);
       el5.append(head, body);
+      el5.style.display = "flex";
+      el5.style.flexDirection = "column";
+      el5.style.overflow = "hidden";
       body.tabIndex = 0;
       const renderer = new TimelineRenderer(base2);
       let rows = [];
@@ -22096,6 +22196,7 @@ function timelinePane(store, opts) {
       let hover = null;
       let drag = null;
       let wheelAcc = 0;
+      let panAcc = 0;
       let tokens = canvasTokens();
       const themeObs = new MutationObserver(() => {
         tokens = canvasTokens();
@@ -22298,15 +22399,37 @@ function timelinePane(store, opts) {
       };
       const hOfX = (x) => vp === null || overFit === null ? null : hAt(vp, columnAtCss(x, overFit.dpr));
       const onWheel = (e) => {
-        if (vp === null || overFit === null || e.deltaY === 0) return;
+        if (vp === null || overFit === null) return;
+        if (e.ctrlKey || e.metaKey) {
+          if (e.deltaY === 0) return;
+          e.preventDefault();
+          panAcc = 0;
+          wheelAcc += e.deltaMode === 0 ? e.deltaY : e.deltaY * 100;
+          const steps = Math.trunc(wheelAcc / 100);
+          if (steps === 0) return;
+          wheelAcc -= steps * 100;
+          moved();
+          vp = zoomAbout(vp, steps, columnAtCss(local(e).x, overFit.dpr));
+          colUs = vp.colUs;
+          return;
+        }
+        const ax = Math.abs(e.deltaX);
+        const ay = Math.abs(e.deltaY);
+        if (ay >= ax) {
+          panAcc = 0;
+          return;
+        }
         e.preventDefault();
-        wheelAcc += e.deltaMode === 0 ? e.deltaY : e.deltaY * 100;
-        const steps = Math.trunc(wheelAcc / 100);
-        if (steps === 0) return;
-        wheelAcc -= steps * 100;
+        wheelAcc = 0;
+        const cssPerCol = colPx(overFit.dpr) / overFit.dpr;
+        if (!(cssPerCol > 0)) return;
+        panAcc += e.deltaMode === 0 ? e.deltaX : e.deltaX * 100;
+        const cols = Math.trunc(panAcc / cssPerCol);
+        if (cols === 0) return;
+        panAcc -= cols * cssPerCol;
+        following = false;
         moved();
-        vp = zoomAbout(vp, steps, columnAtCss(local(e).x, overFit.dpr));
-        colUs = vp.colUs;
+        vp = pan(vp, -cols);
       };
       const onDown = (e) => {
         if (vp === null || e.button !== 0) return;
@@ -23723,13 +23846,33 @@ if (root !== null) {
     })
   );
   registry.register(harnessPane(new RunStore(client), conn));
+  const open = new OpenModel(client, (t2) => notices.uiProblem(t2));
+  const run = new TransportControl(client, transport, graph, conn);
   new Shell(root, registry, {
     conn,
     transport,
     leadNow: new TakeLeadStore(ballsets),
     notices,
-    open: new OpenModel(client, (t2) => notices.uiProblem(t2)),
-    run: new TransportControl(client, transport, graph, conn)
+    open,
+    run
   });
+  const auto = autoRunPlan(location.search, { staticPage: inBrowser, hostFromQuery: target.fromQuery });
+  if (auto.on) {
+    const line = h("p", { class: "auto-run", role: "status" });
+    document.body.prepend(line);
+    void driveAuto({
+      plan: auto,
+      setStatus: (t2) => {
+        line.textContent = t2;
+      },
+      connected: () => conn.get().state === "open",
+      load: () => open.loadPatch(auto.patch),
+      canStart: () => run.get().start === "start",
+      start: () => run.start(),
+      live: () => transport.get()?.state === "run",
+      synced: () => ballsSynced(ballsets.get().records, ballNodes(graph.get())),
+      commit: () => document.querySelector("button.ed-commit")?.click()
+    });
+  }
   client.connect().catch(() => void 0);
 }
