@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ball Studio in the browser — webartests</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0d0d0d;
+    color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 15px;
+    line-height: 1.7;
+    min-height: 100vh;
+    padding: 60px 24px 80px;
+  }
+  a.back { display: inline-block; margin-bottom: 40px; color: #555; text-decoration: none; font-size: 14px; }
+  a.back:hover { color: #aaa; }
+  .page { max-width: 880px; }
+  .kicker { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: #5b9bd5; margin-bottom: 8px; }
+  h1 { font-size: 32px; font-weight: 800; letter-spacing: -0.4px; margin-bottom: 8px; }
+  .lede { color: #888; font-size: 15px; line-height: 1.6; max-width: 680px; margin-bottom: 18px; }
+  h2 { font-size: 22px; font-weight: 700; margin: 40px 0 12px; }
+  a { color: #5b9bd5; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  a.back { color: #555; }
+  a.back:hover { color: #aaa; text-decoration: none; }
+  code { font-family: 'SF Mono', 'Fira Code', monospace; font-size: 12.5px; color: #ddd; background: #111; border: 1px solid #262626; border-radius: 4px; padding: 1px 5px; }
+
+  .studio-link {
+    display: inline-block;
+    margin-bottom: 22px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .callout {
+    border-left: 3px solid #5b9bd5;
+    border-radius: 0 6px 6px 0;
+    padding: 12px 16px;
+    font-size: 14px;
+    color: #bbb;
+    line-height: 1.7;
+    margin: 0 0 28px;
+    background: #0d1620;
+    max-width: 760px;
+  }
+  .callout strong { color: #fff; display: block; margin-bottom: 4px; }
+  .steps { color: #ddd; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; list-style: none; }
+  .chip {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    padding: 3px 10px;
+    border-radius: 20px;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+  .chip.works { color: #4caf50; background: #1a2a1a; border: 1px solid #4caf5044; }
+  .chip.partial { color: #f0a040; background: #2a2000; border: 1px solid #f0a04044; }
+  .chip.progress { color: #5b9bd5; background: #1e2d40; border: 1px solid #5b9bd544; }
+  .chip.notyet { color: #888; background: #161616; border: 1px solid #333; }
+
+  .rows { display: flex; flex-direction: column; gap: 10px; max-width: 760px; }
+  .row {
+    background: #1a1a1a;
+    border: 1px solid #2a2a2a;
+    border-radius: 16px;
+    padding: 16px 18px;
+  }
+  .row-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+  .feature { font-size: 16px; font-weight: 600; line-height: 1.35; color: #fff; }
+  .notes { font-size: 14px; color: #bbb; line-height: 1.6; }
+  .updated { margin-top: 8px; font-size: 12px; color: #666; }
+
+  @media (max-width: 600px) {
+    body { padding: 40px 16px 60px; }
+    h1 { font-size: 28px; }
+    .row-top { flex-direction: column; gap: 8px; }
+  }
+</style>
+</head>
+<body>
+<a class="back" href="../index.html">← Embedded</a>
+<div class="page">
+  <p class="kicker">Ball Studio</p>
+  <h1>Ball Studio in the browser: what works / what’s next</h1>
+  <p class="lede">A short tracker for the static build. Edit the list at the top of the script on this page when something moves.</p>
+  <p><a class="studio-link" href="https://richoncode.github.io/webartests/embedded/ball-studio/">Open Ball Studio →</a></p>
+
+  <div class="callout">
+    <strong>How to test</strong>
+    Open the studio. Until auto-run lands: <span class="steps">Open → standin_play.json → Start → Commit</span>.
+  </div>
+
+  <ul class="legend" id="legend" aria-label="Status key"></ul>
+  <div id="groups"></div>
+</div>
+<script>
+const ROWS = [
+  {
+    feature: "In-browser engine",
+    status: "works",
+    notes: "Pyodide 0.27.7 and core.wasm in py/bundle.tar.gz. About 10 MB on the first load, about 4 s for a warm boot.",
+    updated: "Dec 14, 2026"
+  },
+  {
+    feature: "standin_play.json preset",
+    status: "works",
+    notes: "Four stand-in nodes: n2 lead/console, and n1, n3, and n4 balls READY and synced.",
+    updated: "Dec 14, 2026"
+  },
+  {
+    feature: "Program editor",
+    status: "works",
+    notes: "Compile, then commit at the next beat. t1b plays.",
+    updated: "Dec 14, 2026"
+  },
+  {
+    feature: "Status, Timeline, Inspector",
+    status: "works",
+    notes: "Status pane. Timeline shows predicted and observed rows per ball. Inspector.",
+    updated: "Dec 14, 2026"
+  },
+  {
+    feature: "External engine",
+    status: "works",
+    notes: "?host=ws:// or ?host=wss:// uses an engine outside the page.",
+    updated: "Dec 14, 2026"
+  },
+  {
+    feature: "Themes",
+    status: "works",
+    notes: "Theme switch in the header.",
+    updated: "Dec 14, 2026"
+  },
+  {
+    feature: "Draggable splitters",
+    status: "works",
+    notes: "Between columns and stacked panes. Sizes persist. Double-click resets.",
+    updated: "Dec 14, 2026"
+  },
+  {
+    feature: "Wrap toggle",
+    status: "works",
+    notes: "In the Program editor. On by default.",
+    updated: "Dec 14, 2026"
+  },
+  {
+    feature: "Commit and Conductor gating",
+    status: "works",
+    notes: "Disabled until a take runs, with a hint.",
+    updated: "Dec 14, 2026"
+  },
+  {
+    feature: "Auto-run on load",
+    status: "in progress",
+    notes: "Opens standin_play, presses Start, and commits. ?auto=0 turns it off. ?patch= picks another patch.",
+    updated: "Dec 14, 2026"
+  },
+  {
+    feature: "Start needs two picks",
+    status: "in progress",
+    notes: "Have to pick standin_play twice before Start enables.",
+    updated: "Dec 14, 2026"
+  },
+  {
+    feature: "Timeline scroll on a Mac",
+    status: "in progress",
+    notes: "Two-finger vertical scroll zooms the timeline instead of scrolling.",
+    updated: "Dec 14, 2026"
+  },
+  {
+    feature: "Splitter above Timeline",
+    status: "in progress",
+    notes: "A splitter above the Timeline pane.",
+    updated: "Dec 14, 2026"
+  },
+  {
+    feature: "Juggle view",
+    status: "not yet",
+    notes: "Needs juggle_model, which is cpython_only today. Also the presets standin_loop, live_demo, and detector_test.",
+    updated: "Dec 14, 2026"
+  },
+  {
+    feature: "Firmware-exact sim presets",
+    status: "not yet",
+    notes: "sim_play, guided_take_sim, oracle_sim, sim_loop, and synth_sim need sim_relay, which runs the native C sim process. Plan: compile the sim harness and fw_v2 per node to wasm, with a JS baton and port.",
+    updated: "Dec 14, 2026"
+  },
+  {
+    feature: "Health and battery on a stand-in",
+    status: "not yet",
+    notes: "Those queries come back unavailable.",
+    updated: "Dec 14, 2026"
+  },
+  {
+    feature: "N502",
+    status: "not yet",
+    notes: "The stand-in has no pattern colour slot 0.",
+    updated: "Dec 14, 2026"
+  },
+  {
+    feature: "Real balls from the browser",
+    status: "not yet",
+    notes: "Web Bluetooth, Chrome only, or wired_phone / hardware_loop via ?host=.",
+    updated: "Dec 14, 2026"
+  },
+  {
+    feature: "Smaller first load",
+    status: "not yet",
+    notes: "The first visit still downloads about 10 MB.",
+    updated: "Dec 14, 2026"
+  }
+];
+
+const STATUS = [
+  { id: "works", label: "Works", chip: "works" },
+  { id: "partial", label: "Partial", chip: "partial" },
+  { id: "in progress", label: "In progress", chip: "progress" },
+  { id: "not yet", label: "Not yet", chip: "notyet" }
+];
+
+function esc(s) {
+  return String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+}
+
+function withCode(s) {
+  return esc(s).replace(/\?(?:host=wss:\/\/|host=ws:\/\/|host=|auto=0|patch=)/g, (q) => `<code>${q}</code>`);
+}
+
+const legend = document.getElementById("legend");
+const groups = document.getElementById("groups");
+
+for (const s of STATUS) {
+  const n = ROWS.filter((r) => r.status === s.id).length;
+  if (!n) continue;
+  const li = document.createElement("li");
+  li.innerHTML = `<span class="chip ${s.chip}">${esc(s.label)}</span> ${n}`;
+  legend.append(li);
+}
+
+for (const s of STATUS) {
+  const rows = ROWS.filter((r) => r.status === s.id);
+  if (!rows.length) continue;
+  const h = document.createElement("h2");
+  h.textContent = s.label;
+  const list = document.createElement("div");
+  list.className = "rows";
+  for (const r of rows) {
+    const art = document.createElement("article");
+    art.className = "row";
+    art.innerHTML =
+      `<div class="row-top"><h3 class="feature">${esc(r.feature)}</h3><span class="chip ${s.chip}">${esc(s.label)}</span></div>` +
+      `<p class="notes">${withCode(r.notes)}</p>` +
+      `<p class="updated">Updated ${esc(r.updated)}</p>`;
+    list.append(art);
+  }
+  groups.append(h, list);
+}
+</script>
+</body>
+</html>
