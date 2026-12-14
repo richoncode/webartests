@@ -236,4 +236,3 @@ self.onmessage = (ev) => {
     });
   }
 };
-//# sourceMappingURL=worker.js.map

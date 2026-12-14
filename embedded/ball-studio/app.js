@@ -1376,6 +1376,14 @@ function captureRange(input, after) {
   });
 }
 
+// src/elements/take_hint.ts
+var TAKE_HINT = "Load a patch (e.g. standin_play.json) and press Start first";
+function friendlyRefusal(text) {
+  if (/^subscription \d+ refused: bad_state: sub: no patch loaded or take open$/.test(text)) return null;
+  if (text.includes("bad_state") && (text.includes("no take running") || text.includes("no patch loaded") || text.includes("take open"))) return TAKE_HINT;
+  return text;
+}
+
 // src/panes/conductor/cue.ts
 function cueBody(text) {
   const t2 = text.trim().replace(/\s+/g, " ");
@@ -1517,8 +1525,13 @@ function conductorPane(opts) {
         }
         segs.textContent = bySeg.size === 0 ? "" : `segments: ${[...bySeg].slice(-6).map(([k, ts]) => `${k}: ${ts.join(" + ")}`).join(" | ")}`;
         const replay = tr?.inputs === "log";
+        const live = tr !== null && !replay && (tr.state === "run" || tr.state === "pause");
         const lock = opts.locked?.() ?? false;
-        for (const c of all) c.disabled = replay || lock && lockable.includes(c);
+        for (const c of all) {
+          if (c.dataset["tip"] === void 0) c.dataset["tip"] = c.title;
+          c.disabled = !live || lock && lockable.includes(c);
+          c.title = live || replay ? c.dataset["tip"] ?? "" : TAKE_HINT;
+        }
       };
       const offs = [opts.rcues?.listen(paint), opts.transport?.listen(paint)];
       paint();
@@ -1981,7 +1994,13 @@ function noticeList(store) {
   const list = h("ol", { class: "notices", reversed: true });
   const el5 = h("section", { class: "notice-pane" }, h("h2", {}, "Notices"), list);
   const shown = /* @__PURE__ */ new Map();
-  const row = (n) => n.from === "engine" ? h("li", { class: `notice ${n.rec.b.level}`, "data-key": n.key }, h("b", {}, n.rec.b.code), ` ${n.rec.src}: ${n.rec.b.text}`) : n.from === "page" ? h("li", { class: `notice ${n.level} page`, "data-key": n.key }, h("b", {}, "engine start"), ` ${n.text}`) : h("li", { class: "notice ui", "data-key": n.key }, h("b", {}, `UI ${n.problem.code}`), ` ${n.problem.text}`);
+  const row = (n) => {
+    if (n.from === "engine") return h("li", { class: `notice ${n.rec.b.level}`, "data-key": n.key }, h("b", {}, n.rec.b.code), ` ${n.rec.src}: ${n.rec.b.text}`);
+    if (n.from === "page") return h("li", { class: `notice ${n.level} page`, "data-key": n.key }, h("b", {}, "engine start"), ` ${n.text}`);
+    const text = friendlyRefusal(n.problem.text);
+    if (text === null) return null;
+    return h("li", { class: "notice ui", "data-key": n.key }, h("b", {}, `UI ${n.problem.code}`), ` ${text}`);
+  };
   const paint = (items) => {
     const keep = new Set(items.map((n) => n.key));
     for (const [k, li] of shown) {
@@ -1992,6 +2011,7 @@ function noticeList(store) {
     for (const n of items) {
       if (shown.has(n.key)) continue;
       const li = row(n);
+      if (li === null) continue;
       shown.set(n.key, li);
       list.prepend(li);
     }
@@ -2190,6 +2210,33 @@ function saveSplit(f) {
   } catch {
   }
 }
+var COL_MIN = 160;
+var PANE_MIN = 72;
+var COL_DEFAULT = { left: 300, right: 340 };
+var COLS_KEY = "studio.cols";
+var PANEH_KEY = "studio.paneh";
+function loadNums(key) {
+  try {
+    const out = {};
+    for (const part of (localStorage.getItem(key) ?? "").split(";")) {
+      const i = part.indexOf("=");
+      if (i <= 0) continue;
+      const n = Number(part.slice(i + 1));
+      if (Number.isFinite(n) && n >= 0) out[part.slice(0, i)] = n;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+function saveNums(key, d) {
+  try {
+    const s2 = Object.entries(d).map(([k, v]) => `${k}=${Math.round(v)}`).join(";");
+    if (s2 === "") localStorage.removeItem(key);
+    else localStorage.setItem(key, s2);
+  } catch {
+  }
+}
 var DesktopLayout = class {
   el;
   regions;
@@ -2198,6 +2245,9 @@ var DesktopLayout = class {
   modes = loadPairs(MODES_KEY, isMode);
   tabs = loadPairs(TAB_KEY, (v) => /^[a-z][a-z0-9_-]*$/.test(v));
   strips;
+  cols = loadNums(COLS_KEY);
+  paneH = loadNums(PANEH_KEY);
+  paneSplits = /* @__PURE__ */ new Map();
   controls;
   constructor() {
     this.regions = {
@@ -2219,8 +2269,11 @@ var DesktopLayout = class {
       };
       this.controls.append(h("label", { class: "layout-row" }, `${r} `, sel));
     }
-    const sep = h("div", { class: "split-sep", role: "separator", "aria-orientation": "horizontal", "aria-valuemin": String(Math.round(SPLIT_MIN * 100)), "aria-valuemax": String(Math.round(SPLIT_MAX * 100)), "aria-label": "resize the top and bottom regions", tabindex: "0", title: "drag to resize the top and bottom regions (arrow keys too)" });
-    this.el = h("main", { class: "desktop" }, this.regions.left, this.regions.centre, this.regions.right, sep, this.regions.bottom);
+    const sep = h("div", { class: "split-sep", role: "separator", "aria-orientation": "horizontal", "aria-valuemin": String(Math.round(SPLIT_MIN * 100)), "aria-valuemax": String(Math.round(SPLIT_MAX * 100)), "aria-label": "resize the top and bottom regions", tabindex: "0", title: "drag to resize; double-click to reset" });
+    const vLeft = this.colSplit("left");
+    const vRight = this.colSplit("right");
+    this.el = h("main", { class: "desktop" }, sep, this.regions.left, vLeft, this.regions.centre, vRight, this.regions.right, this.regions.bottom);
+    this.applyCols();
     const apply = (f) => {
       if (f === null) {
         for (const k of ["--split", "--split-top", "--desk-top"]) this.el.style.removeProperty(k);
@@ -2266,6 +2319,116 @@ var DesktopLayout = class {
       e.preventDefault();
       set((sep.getBoundingClientRect().top - this.el.getBoundingClientRect().top - 8) / window.innerHeight + d);
     });
+    sep.addEventListener("dblclick", () => {
+      try {
+        localStorage.removeItem(SPLIT_KEY);
+      } catch {
+      }
+      apply(null);
+    });
+  }
+  applyCols() {
+    const set = (name2, px) => {
+      if (px === void 0) this.el.style.removeProperty(name2);
+      else this.el.style.setProperty(name2, `${Math.round(px)}px`);
+    };
+    set("--col-left", this.cols["left"]);
+    set("--col-right", this.cols["right"]);
+  }
+  colSplit(side) {
+    const s2 = h("div", {
+      class: `pane-split pane-split-x vsplit-${side}`,
+      role: "separator",
+      "aria-orientation": "vertical",
+      tabindex: "0",
+      title: "drag to resize; double-click to reset"
+    });
+    s2.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      e.preventDefault();
+      const x0 = e.clientX;
+      const start = this.cols[side] ?? COL_DEFAULT[side];
+      try {
+        s2.setPointerCapture(e.pointerId);
+      } catch {
+      }
+      const move = (m) => {
+        const dx = m.clientX - x0;
+        const row = this.el.getBoundingClientRect().width;
+        const other = this.cols[side === "left" ? "right" : "left"] ?? COL_DEFAULT[side === "left" ? "right" : "left"];
+        const max = Math.max(COL_MIN, row - other - COL_MIN - 32);
+        const next = Math.round(Math.min(max, Math.max(COL_MIN, side === "left" ? start + dx : start - dx)));
+        this.cols[side] = next;
+        this.applyCols();
+      };
+      const end = () => {
+        s2.removeEventListener("pointermove", move);
+        s2.removeEventListener("pointerup", end);
+        s2.removeEventListener("pointercancel", end);
+        saveNums(COLS_KEY, this.cols);
+      };
+      s2.addEventListener("pointermove", move);
+      s2.addEventListener("pointerup", end);
+      s2.addEventListener("pointercancel", end);
+    });
+    s2.addEventListener("dblclick", () => {
+      delete this.cols[side];
+      saveNums(COLS_KEY, this.cols);
+      this.applyCols();
+    });
+    return s2;
+  }
+  paneSplit(a, b) {
+    const key = `${a}|${b}`;
+    const have = this.paneSplits.get(key);
+    if (have !== void 0) return have;
+    const s2 = h("div", {
+      class: "pane-split pane-split-y",
+      role: "separator",
+      "aria-orientation": "horizontal",
+      tabindex: "0",
+      title: "drag to resize; double-click to reset",
+      "data-split": key
+    });
+    s2.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      const boxA = this.el.querySelector(`[data-pane="${a}"]`);
+      const boxB = this.el.querySelector(`[data-pane="${b}"]`);
+      if (boxA === null || boxB === null) return;
+      e.preventDefault();
+      const y0 = e.clientY;
+      const hA = boxA.getBoundingClientRect().height;
+      const hB = boxB.getBoundingClientRect().height;
+      try {
+        s2.setPointerCapture(e.pointerId);
+      } catch {
+      }
+      const move = (m) => {
+        const nextA = Math.round(Math.min(hA + hB - PANE_MIN, Math.max(PANE_MIN, hA + (m.clientY - y0))));
+        const nextB = Math.round(hA + hB - nextA);
+        this.paneH[a] = nextA;
+        this.paneH[b] = nextB;
+        boxA.style.flex = `0 0 ${nextA}px`;
+        boxB.style.flex = `0 0 ${nextB}px`;
+      };
+      const end = () => {
+        s2.removeEventListener("pointermove", move);
+        s2.removeEventListener("pointerup", end);
+        s2.removeEventListener("pointercancel", end);
+        saveNums(PANEH_KEY, this.paneH);
+      };
+      s2.addEventListener("pointermove", move);
+      s2.addEventListener("pointerup", end);
+      s2.addEventListener("pointercancel", end);
+    });
+    s2.addEventListener("dblclick", () => {
+      delete this.paneH[a];
+      delete this.paneH[b];
+      saveNums(PANEH_KEY, this.paneH);
+      this.arrange(this.last);
+    });
+    this.paneSplits.set(key, s2);
+    return s2;
   }
   regionOf(d) {
     return this.dock[d.id] ?? d.region ?? "centre";
@@ -2316,16 +2479,31 @@ var DesktopLayout = class {
         for (const b of strip.children) b.setAttribute("aria-selected", String(b.getAttribute("data-tab") === shown?.def.id));
         if (region.firstElementChild !== strip) region.insertBefore(strip, region.firstElementChild);
       } else if (strip.parentElement === region) strip.remove();
-      let i = tabbed ? 1 : 0;
-      for (const p of ps) {
-        if (region.children[i] !== p.box) region.insertBefore(p.box, region.children[i] ?? null);
-        i += 1;
+      const want = tabbed ? [strip] : [];
+      for (let n = 0; n < ps.length; n++) {
+        const p = ps[n];
+        if (p === void 0) continue;
+        want.push(p.box);
         p.box.hidden = shown !== void 0 && p !== shown;
+        const next = ps[n + 1];
+        if (!tabbed && next !== void 0) want.push(this.paneSplit(p.def.id, next.def.id));
+        if (tabbed || ps.length < 2) p.box.style.flex = "1 1 auto";
+        else {
+          const px = this.paneH[p.def.id];
+          p.box.style.flex = px === void 0 ? "1 1 0" : `0 0 ${Math.round(px)}px`;
+        }
       }
+      for (let i = 0; i < want.length; i++) {
+        const node = want[i];
+        if (node !== void 0 && region.children[i] !== node) region.insertBefore(node, region.children[i] ?? null);
+      }
+      while (region.children.length > want.length) region.lastElementChild?.remove();
       region.dataset["empty"] = ps.length === 0 ? "1" : "0";
       region.dataset["mode"] = tabbed ? "tabs" : "stack";
     }
     this.el.dataset["nobottom"] = by.bottom.length === 0 ? "1" : "0";
+    this.el.dataset["noleft"] = by.left.length === 0 ? "1" : "0";
+    this.el.dataset["noright"] = by.right.length === 0 ? "1" : "0";
     this.el.dataset["regions"] = REGIONS.filter((r) => by[r].length > 0).join(" ");
   }
   /** Move a pane to a region (the dock menu does this) and remember it. */
@@ -19725,6 +19903,7 @@ var EditorCore = class {
   log;
   sender;
   widgets;
+  wrap = new Compartment();
   shown = -1;
   // the version of the lang result shown
   waiting = null;
@@ -19733,6 +19912,7 @@ var EditorCore = class {
   extensions() {
     return [
       history2(),
+      this.wrap.of(this.opts.wrap === false ? [] : EditorView.lineWrapping),
       keymap.of([...defaultKeymap, ...historyKeymap]),
       tokenField,
       diagField,
@@ -19758,6 +19938,10 @@ var EditorCore = class {
   }
   get version() {
     return this.log.version;
+  }
+  /** Word wrap on or off. Wrapped lines stay in the pane; the choice is the caller's to remember. */
+  setWrapping(on) {
+    this.view.dispatch({ effects: this.wrap.reconfigure(on ? EditorView.lineWrapping : []) });
   }
   /** Send the pending edit now (before a commit). */
   flush() {
@@ -20511,6 +20695,14 @@ function emacsExtensions(ring = new KillRing()) {
 // src/panes/editor/pane.ts
 var NO_BPM = "\u2014";
 var AUTO_COMPLETE_MS = 250;
+var WRAP_KEY = "studio.wrap";
+function editorWrapOn() {
+  try {
+    return localStorage.getItem(WRAP_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
 function editJson(b) {
   if ("text" in b) return { doc: b.doc, version: b.version, text: b.text };
   return { doc: b.doc, version: b.version, changes: b.changes.map((c) => ({ from: c.from, to: c.to, insert: c.insert })) };
@@ -20538,6 +20730,16 @@ function editorPane(opts) {
     mount: (host) => {
       const root2 = el3("div", "ed-pane");
       const header = el3("div", "ed-header", "on balls: nothing committed");
+      const wrapOn = editorWrapOn();
+      const wrapInput = document.createElement("input");
+      wrapInput.type = "checkbox";
+      wrapInput.className = "ed-wrap-box";
+      wrapInput.checked = wrapOn;
+      wrapInput.title = "wrap long lines";
+      const wrapLabel = el3("label", "ed-wrap");
+      wrapLabel.append(wrapInput, document.createTextNode(" wrap"));
+      const top2 = el3("div", "ed-top");
+      top2.append(header, wrapLabel);
       const bar = el3("div", "ed-bar");
       const commitBtn = el3("button", "ed-commit", "Commit at next beat");
       const target = el3("select", "ed-target");
@@ -20560,7 +20762,7 @@ function editorPane(opts) {
       let picked = "";
       const box = el3("div", "ed-box");
       const status = el3("div", "ed-status");
-      root2.append(header, bar, box, status);
+      root2.append(top2, bar, box, status);
       host.append(root2);
       const canSend = () => liveRunning(opts.transport.get()) && opts.conn.get().state === "open";
       let live = canSend();
@@ -20571,6 +20773,7 @@ function editorPane(opts) {
       const ed = new EditorCore(box, {
         doc: opts.doc,
         text: opts.text,
+        wrap: wrapOn,
         sendEdit: (b) => {
           if (!live) return;
           if (!("text" in b) && !fullSent) {
@@ -20590,6 +20793,14 @@ function editorPane(opts) {
         },
         onApplied: (a) => status.textContent = statusText(a),
         ...opts.widgetEdit === void 0 ? {} : { widgetEdit: opts.widgetEdit }
+      });
+      wrapInput.addEventListener("change", () => {
+        const on = wrapInput.checked;
+        ed.setWrapping(on);
+        try {
+          localStorage.setItem(WRAP_KEY, on ? "1" : "0");
+        } catch {
+        }
       });
       const cc = new CommitController(ed, {
         doc: opts.doc,
@@ -20685,7 +20896,7 @@ function editorPane(opts) {
         if (cur !== null) target.value = cur;
         target.hidden = ps.length < 2;
         commitBtn.textContent = cur === null ? "Commit at next beat" : `Commit: ${cur}`;
-        commitBtn.title = cur === null ? "no program in the source yet" : `commit ${cur} at the next beat (the last program unless picked; Shift-Enter or Mod-Enter commits the program under the cursor, Shift-Mod-Enter now)`;
+        commitBtn.title = !live ? TAKE_HINT : cur === null ? "no program in the source yet" : `commit ${cur} at the next beat (the last program unless picked; Shift-Enter or Mod-Enter commits the program under the cursor, Shift-Mod-Enter now)`;
       };
       target.addEventListener("change", () => {
         picked = target.value;
@@ -20693,8 +20904,10 @@ function editorPane(opts) {
       });
       const paintBar = () => {
         commitBtn.disabled = !live;
-        if (!live) note.textContent = "no live take or no connection: edits are kept and sent when there is one";
-        else if (note.textContent?.startsWith("no live take") === true) note.textContent = "";
+        if (!live) {
+          note.textContent = `${TAKE_HINT} Edits are kept until then.`;
+          commitBtn.title = TAKE_HINT;
+        } else if (note.textContent?.includes(TAKE_HINT) === true || note.textContent?.startsWith("no live take") === true) note.textContent = "";
       };
       paintBar();
       let lastLang = null;
@@ -23520,4 +23733,3 @@ if (root !== null) {
   });
   client.connect().catch(() => void 0);
 }
-//# sourceMappingURL=app.js.map
