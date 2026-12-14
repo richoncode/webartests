@@ -1059,7 +1059,7 @@ var TransportControl = class extends Observable {
 };
 
 // src/shell/auto_run.ts
-var DEFAULT_PATCH = "standin_play.json";
+var DEFAULT_PATCH = "live_demo.json";
 function autoPatchFile(raw) {
   const t2 = (raw ?? "").trim();
   if (t2 === "" || t2.includes("/") || t2.includes("\\") || t2.includes("..")) return DEFAULT_PATCH;
