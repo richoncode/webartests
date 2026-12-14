@@ -537,6 +537,123 @@ function webSocketFactory(url) {
     };
   });
 }
+function portFactory(getPort) {
+  return async (ev) => {
+    const port = await getPort();
+    let live = true;
+    port.onmessage = (e) => {
+      if (typeof e.data === "string") ev.message(e.data);
+      else ev.message("\0non-text");
+    };
+    port.onmessageerror = () => ev.message("\0messageerror");
+    port.start();
+    return {
+      send: (t2) => {
+        if (live) port.postMessage(t2);
+      },
+      close: () => {
+        if (!live) return;
+        live = false;
+        port.close();
+        ev.closed("closed by the UI");
+      }
+    };
+  };
+}
+
+// src/phone/bridge.ts
+var OFFSET_WARN_US = 1e6;
+function wallMs() {
+  return performance.timeOrigin + performance.now();
+}
+var isStrs = (x) => Array.isArray(x) && x.every(isStr);
+function asToPage(x) {
+  if (!isObj(x)) return null;
+  const { t: t2 } = x;
+  if (t2 === "ping") return isInt(x["i"]) ? { t: t2, i: x["i"] } : null;
+  if (t2 === "failed") return isStr(x["why"]) ? { t: t2, why: x["why"] } : null;
+  if (t2 === "stage") return isStr(x["stage"]) ? { t: t2, stage: x["stage"] } : null;
+  if (t2 === "report") {
+    const { errors, notes } = x;
+    return isStrs(errors) && isStrs(notes) ? { t: t2, errors, notes } : null;
+  }
+  if (t2 === "ready") {
+    const { offset_ms, half_rtt_ms, page_offset_us, notes } = x;
+    return isNum(offset_ms) && isNum(half_rtt_ms) && isInt(page_offset_us) && isStrs(notes) ? { t: t2, offset_ms, half_rtt_ms, page_offset_us, notes } : null;
+  }
+  return null;
+}
+function offsetWarning(page_offset_us) {
+  return page_offset_us > OFFSET_WARN_US ? `warning: the page \u2194 worker time bound is ${(page_offset_us / 1e6).toFixed(3)} s, over 1 s (L75): every USB stamp is that uncertain` : null;
+}
+async function askPersist() {
+  try {
+    return "storage" in navigator && typeof navigator.storage.persist === "function" ? await navigator.storage.persist() : null;
+  } catch {
+    return null;
+  }
+}
+function startEngine(w, opts) {
+  const clock = opts.clock ?? wallMs;
+  const usb = new MessageChannel();
+  let isReady = false;
+  const ready = new Promise((resolve, reject) => {
+    const fail = (why) => {
+      if (isReady) opts.onFailed?.(why);
+      else reject(new Error(why));
+    };
+    w.onmessage = (e) => {
+      const m = asToPage(e.data);
+      if (m === null) return;
+      if (m.t === "ping") w.postMessage({ t: "pong", i: m.i, page: clock() }, []);
+      else if (m.t === "ready") {
+        isReady = true;
+        const warn = offsetWarning(m.page_offset_us);
+        resolve(warn === null ? m : { ...m, notes: [warn, ...m.notes] });
+      } else if (m.t === "failed") fail(m.why);
+      else if (m.t === "stage") opts.onStage?.(m.stage);
+      else opts.onReport?.(m.errors, m.notes);
+    };
+    w.onerror = (e) => {
+      fail(`engine worker: ${e.message}`);
+    };
+  });
+  w.postMessage({ t: "init", bridge: usb.port2, persisted: opts.persisted }, [usb.port2]);
+  return {
+    ready,
+    bridge: usb.port1,
+    connect: () => {
+      const c = new MessageChannel();
+      w.postMessage({ t: "connect", port: c.port2 }, [c.port2]);
+      return c.port1;
+    },
+    terminate: () => {
+      w.terminate();
+    }
+  };
+}
+
+// src/elements/h.ts
+function h(tag, attrs = {}, ...children) {
+  const el5 = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === void 0 || v === false) continue;
+    if (k === "class") el5.className = String(v);
+    else el5.setAttribute(k, v === true ? "" : String(v));
+  }
+  append(el5, children);
+  return el5;
+}
+function append(el5, children) {
+  for (const c of children) {
+    if (c === null || c === void 0 || c === false) continue;
+    el5.append(typeof c === "string" || typeof c === "number" ? document.createTextNode(String(c)) : c);
+  }
+}
+function fill(el5, ...children) {
+  el5.replaceChildren();
+  append(el5, children);
+}
 
 // src/proto/types/view.ts
 var HEXCH = "0123456789abcdefABCDEF";
@@ -1827,28 +1944,6 @@ var PaneRegistry = class {
     return () => this.fns.delete(fn);
   }
 };
-
-// src/elements/h.ts
-function h(tag, attrs = {}, ...children) {
-  const el5 = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v === null || v === void 0 || v === false) continue;
-    if (k === "class") el5.className = String(v);
-    else el5.setAttribute(k, v === true ? "" : String(v));
-  }
-  append(el5, children);
-  return el5;
-}
-function append(el5, children) {
-  for (const c of children) {
-    if (c === null || c === void 0 || c === false) continue;
-    el5.append(typeof c === "string" || typeof c === "number" ? document.createTextNode(String(c)) : c);
-  }
-}
-function fill(el5, ...children) {
-  el5.replaceChildren();
-  append(el5, children);
-}
 
 // src/shell/take_line.ts
 function connectionLabel(c) {
@@ -23203,6 +23298,68 @@ var RunStore = class {
 
 // src/main.ts
 var UI_VERSION = "0.1.0";
+var STAGE_TEXT = {
+  offset: "measuring the clock",
+  pyodide: "loading Pyodide",
+  packages: "loading numpy and lark",
+  bundle: "unpacking the studio",
+  boot: "starting the engine",
+  running: "the engine is up"
+};
+function bootBar() {
+  const spin = h("span", { class: "engine-spin", "aria-hidden": "true" });
+  const title = h("b", {}, "loading the in-browser engine");
+  const detail = h("span", { class: "muted" }, "starting\u2026");
+  const el5 = h("div", { class: "engine-boot", role: "status" }, spin, title, detail);
+  document.body.prepend(el5);
+  let gone = false;
+  return {
+    stage(name2) {
+      if (!gone) detail.textContent = STAGE_TEXT[name2] ?? name2;
+    },
+    fail(why) {
+      if (gone) return;
+      gone = true;
+      spin.remove();
+      title.textContent = "the in-browser engine did not start";
+      detail.textContent = why;
+      const dismiss = h("button", { type: "button" }, "dismiss");
+      dismiss.onclick = () => el5.remove();
+      el5.append(dismiss);
+    },
+    done() {
+      if (gone) return;
+      gone = true;
+      el5.remove();
+    }
+  };
+}
+function workerFactory(boot, onReport) {
+  let engineP = null;
+  return portFactory(async () => {
+    if (engineP === null) {
+      const started = (async () => {
+        const w = new Worker(new URL("worker.js", import.meta.url), { type: "module" });
+        const eng = startEngine(w, {
+          persisted: await askPersist(),
+          onStage: (name2) => boot.stage(name2),
+          onReport,
+          onFailed: (why) => {
+            boot.fail(why);
+            onReport([why], []);
+          }
+        });
+        const ready = await eng.ready;
+        onReport([], ready.notes);
+        boot.done();
+        return eng;
+      })();
+      engineP = started;
+      void started.catch((e) => boot.fail(e instanceof Error ? e.message : String(e)));
+    }
+    return (await engineP).connect();
+  });
+}
 var VIEW_FEED = "view_feed";
 var RCUE_SRC = "conductor.rcue";
 var LS = "language_service";
@@ -23218,7 +23375,10 @@ var root = document.getElementById("app");
 if (root !== null) {
   const token = takeToken();
   const target = engineWebSocketUrl(location);
-  const client = new ProtocolClient(webSocketFactory(target.url), {
+  const inBrowser = !target.fromQuery;
+  const boot = inBrowser ? bootBar() : null;
+  let report = (_errors, _notes) => void 0;
+  const client = new ProtocolClient(boot === null ? webSocketFactory(target.url) : workerFactory(boot, (errors, notes) => report(errors, notes)), {
     ui: UI_VERSION,
     reconnectMs: 1e3,
     ...token === void 0 ? {} : { token }
@@ -23297,6 +23457,10 @@ if (root !== null) {
   );
   const notices = new NoticeStore(client);
   notices.subscribeAll();
+  report = (errors, notes_) => {
+    if (errors.length > 0) notices.engineErrors(errors);
+    if (notes_.length > 0) notices.engineNotes(notes_);
+  };
   if (target.rejected !== null) notices.uiProblem(`ignored ?host= (${target.rejected})`);
   const ballsets = new BallSetStatusStore(client, graph);
   registry.register(
