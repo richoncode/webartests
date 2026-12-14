@@ -277,12 +277,13 @@ var SimHost = class {
   }
   putFile(path, bytes) {
     const copy = new Uint8Array(bytes);
-    this.files.set(path, { data: copy });
-    if (path.startsWith("/")) this.files.set(path.slice(1), { data: copy });
-    else this.files.set(`/${path}`, { data: copy });
+    const keys = /* @__PURE__ */ new Set([path]);
+    if (path.startsWith("/")) keys.add(path.slice(1));
+    else keys.add(`/${path}`);
+    for (const k of keys) this.files.set(k, { data: copy });
   }
   /** Python calls this: `nodes` is `id=image` comma-separated, `imu` paths are separated by newlines. */
-  run(seed, realistic, untilUs, hostFromUs, hostTickUs, hostNode, nodes, trace, imu, truth) {
+  run(seed, realistic, untilUs, hostFromUs, hostTickUs, hostNode, nodes, trace, imu, truth, lossPpm = 0, burst = 1, pkts = 4, rtc0Us = 0, imuLatUs = 0, wtrace = 0, jigA = 0, jigP = 0, jigL = 0) {
     const list = [];
     for (const part of nodes.split(",")) {
       if (!part) continue;
@@ -303,7 +304,14 @@ var SimHost = class {
       nodes: list,
       trace,
       imu: imu ? imu.split("\n") : [],
-      truth
+      truth,
+      lossPpm,
+      burst,
+      pkts,
+      rtc0Us,
+      imuLatUs,
+      wtrace,
+      jig: [jigA, jigP, jigL]
     });
   }
   /** Drop the running instances so a later take can start. Files and compiled images stay. */
@@ -374,6 +382,8 @@ var SimHost = class {
     this.hscratch = new Scratch(e, e.i32("wasm_scratch"), e.i32("wasm_scratch_size"));
     const until = BigInt(Math.max(0, Math.floor(s.untilUs)));
     const from = BigInt(Math.max(0, Math.floor(s.hostFromUs)));
+    const rtc0 = BigInt(Math.max(0, Math.floor(s.rtc0Us ?? 0)));
+    const jig = s.jig ?? [0, 0, 0];
     e.call("wasm_init", [
       s.seed >>> 0,
       s.realistic ? 1 : 0,
@@ -382,7 +392,17 @@ var SimHost = class {
       Number(from & 0xffffffffn),
       Number(from >> 32n),
       s.hostTickUs >>> 0,
-      s.hostNode >>> 0
+      s.hostNode >>> 0,
+      (s.lossPpm ?? 0) >>> 0,
+      (s.burst ?? 1) >>> 0,
+      (s.pkts ?? 4) >>> 0,
+      Number(rtc0 & 0xffffffffn),
+      Number(rtc0 >> 32n),
+      (s.imuLatUs ?? 0) >>> 0,
+      (s.wtrace ?? 0) >>> 0,
+      (jig[0] ?? 0) >>> 0,
+      (jig[1] ?? 0) >>> 0,
+      (jig[2] ?? 0) >>> 0
     ]);
     for (const n of s.nodes) {
       this.makeNode(n.id, n.image, 1, 1, 0, true);
@@ -672,7 +692,8 @@ var SimHost = class {
     fds.set(1, { kind: "std", which: "out" });
     fds.set(2, { kind: "std", which: "err" });
     fds.set(PREOPEN, { kind: "dir", name: "." });
-    let next = PREOPEN + 1;
+    fds.set(PREOPEN + 1, { kind: "dir", name: "/" });
+    let next = PREOPEN + 2;
     const file = (path) => this.files.get(path)?.data ?? null;
     const self2 = this;
     return {
@@ -761,11 +782,13 @@ var SimHost = class {
         return ESUCCESS;
       },
       path_open: (dirfd, _flags, path, pathLen, oflags, _rb, _ri, _fdflags, opened) => {
-        if (Number(dirfd) !== PREOPEN) return ENOTDIR;
+        const dir = fds.get(Number(dirfd));
+        if (dir === void 0 || dir.kind !== "dir") return ENOTDIR;
         const e = exp();
         const rel = new TextDecoder().decode(e.bytes().subarray(Number(path), Number(path) + Number(pathLen)));
-        self2.opens.push(rel);
-        const data = file(rel) ?? file(rel.replace(/^\.\//, "")) ?? file(rel.replace(/^\//, ""));
+        const joined = dir.name === "/" ? rel.startsWith("/") ? rel : `/${rel}` : dir.name === "." ? rel : `${dir.name}/${rel}`;
+        self2.opens.push(joined);
+        const data = file(joined) ?? file(rel) ?? file(rel.replace(/^\.\//, "")) ?? file(rel.replace(/^\//, "")) ?? file(joined.replace(/^\//, ""));
         if (data === null) return ENOENT;
         if (Number(oflags) & 2) return EINVAL;
         const fd = next++;
