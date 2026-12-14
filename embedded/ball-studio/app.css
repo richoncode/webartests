@@ -65,7 +65,15 @@ body { background: var(--bg); color: var(--fg); font: 14px/1.4 system-ui, sans-s
 .region.right { grid-area: right; min-width: 0; }
 .region.centre { grid-area: centre; overflow: hidden; }
 .region.bottom { grid-area: bottom; height: 260px; min-height: 0; }
-.region > .pane { min-width: 0; min-height: 72px; }
+.region > .pane, .dock-set > .pane { min-width: 0; min-height: 72px; }
+.region { position: relative; }
+.dock-set { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+.dock-fold { position: absolute; z-index: 4; width: 22px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--fg); cursor: pointer; line-height: 20px; }
+.region.left > .dock-fold { top: 50%; right: 2px; transform: translateY(-50%); }
+.region.right > .dock-fold { top: 50%; left: 2px; transform: translateY(-50%); }
+.region.bottom > .dock-fold { top: 2px; right: 2px; }
+.region.bottom .region-tabs { padding-right: 28px; }
+.region[data-collapsed="1"] > .dock-set, .region[data-collapsed="1"] > .pane-split { display: none; }
 .pane { display: flex; flex-direction: column; overflow: hidden; }
 /* Author display beats the user-agent [hidden] rule, so a tabbed dock would keep painting every pane. */
 .pane[hidden] { display: none; }
@@ -90,12 +98,37 @@ body { background: var(--bg); color: var(--fg); font: 14px/1.4 system-ui, sans-s
 .region-tabs { display: flex; gap: 2px; flex: none; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 1; background: var(--bg); }
 .region-tab { font-size: 12px; background: none; color: var(--mut); border: 1px solid transparent; border-bottom: none; border-radius: 4px 4px 0 0; padding: 2px 10px; cursor: pointer; }
 .region-tab[aria-selected="true"] { color: inherit; background: var(--panel); border-color: var(--line); }
+.layout-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }
+.layout-picker { display: inline-flex; align-items: center; gap: 4px; }
+.layout-preset, .layout-reset { font: inherit; }
 .layout-menu { font-size: 12px; } .layout-menu summary { cursor: pointer; }
 .layout-menu .layout-row { white-space: nowrap; margin-left: 6px; }
 .layout-menu[open] { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; }
-.pane-head { display: flex; align-items: center; gap: 6px; }
+.pane-head { display: flex; align-items: center; gap: 6px; cursor: grab; touch-action: none; user-select: none; }
 .pane-head h2 { flex: 1; }
-.pane-head .dock { font-size: 11px; }
+.pane-head .dock { font-size: 11px; cursor: auto; touch-action: auto; }
+.region-tab { touch-action: none; }
+.dock-ghost { position: fixed; z-index: 1000; pointer-events: none; padding: 4px 10px; background: var(--panel); color: var(--fg); border: 1px solid var(--accent); border-radius: 4px; box-shadow: 0 6px 18px #0006; font-size: 12px; }
+.drop-layer { position: fixed; inset: 0; z-index: 999; pointer-events: none; }
+.drop-zone { position: fixed; box-sizing: border-box; border: 2px solid color-mix(in srgb, var(--accent) 65%, transparent); background: color-mix(in srgb, var(--accent) 16%, transparent); border-radius: 4px; }
+.drop-zone[data-kind="below"] { border-style: dashed; }
+.drop-zone.drop-hot { background: color-mix(in srgb, var(--accent) 42%, transparent); border-color: var(--accent); }
+body.dock-dragging, body.dock-dragging * { cursor: grabbing; }
+.desktop[data-collapse-left="1"] { grid-template-columns: 28px 0px minmax(0, 1fr) 16px var(--col-right, 340px); }
+.desktop[data-collapse-right="1"] { grid-template-columns: var(--col-left, 300px) 16px minmax(0, 1fr) 0px 28px; }
+.desktop[data-collapse-left="1"][data-collapse-right="1"] { grid-template-columns: 28px 0px minmax(0, 1fr) 0px 28px; }
+.desktop[data-collapse-left="1"][data-noright="1"] { grid-template-columns: 28px 0px minmax(0, 1fr) 0px 0px; }
+.desktop[data-noleft="1"][data-collapse-right="1"] { grid-template-columns: 0px 0px minmax(0, 1fr) 0px 28px; }
+.desktop[data-collapse-left="1"] .vsplit-left, .desktop[data-collapse-right="1"] .vsplit-right { display: none; }
+.desktop[data-collapse-bottom="1"], .desktop[data-collapse-bottom="1"][style*="--split"] { grid-template-rows: minmax(0, 1fr) 0 28px; height: calc(100vh - var(--desk-top, 0px)); }
+.desktop[data-collapse-bottom="1"] .split-sep { display: none; }
+.desktop[data-collapse-bottom="1"] .region.bottom { height: auto; min-height: 0; }
+.desktop[data-drag="1"][data-noleft="1"] { grid-template-columns: 96px 8px minmax(0, 1fr) 16px var(--col-right, 340px); }
+.desktop[data-drag="1"][data-noright="1"] { grid-template-columns: var(--col-left, 300px) 16px minmax(0, 1fr) 8px 96px; }
+.desktop[data-drag="1"][data-noleft="1"][data-noright="1"] { grid-template-columns: 96px 8px minmax(0, 1fr) 8px 96px; }
+.desktop[data-drag="1"][data-nobottom="1"] { grid-template-rows: minmax(0, 1fr) 8px 72px; }
+.desktop[data-drag="1"][data-nobottom="1"] .split-sep { display: block; }
+.desktop[data-drag="1"] .region[data-empty="1"] { display: flex; outline: 1px dashed var(--accent); }
 /* canvas theme tokens (UI7, P6 R-P7a): non-data hues only */
 :root, :root[data-theme="dark"] { --cv-bg: #16171a; --cv-grid: #2a2c31; --cv-axis: #55585e; --cv-text: #c9c6bf; --cv-muted: #7d7a73; --cv-cursor: #e4e2dc; --cv-select: #8fa3b833; --cv-unsettled: #9a978f55; --cv-warn: #c9a05a; --cv-bad: #c86058; --cv-other: #7f93a8; }
 :root[data-theme="light"] { --cv-bg: #ffffff; --cv-grid: #ebe8e1; --cv-axis: #b5b0a5; --cv-text: #2a2926; --cv-muted: #8a867d; --cv-cursor: #1d1d1b; --cv-select: #4f637833; --cv-unsettled: #6d6a6355; --cv-warn: #a98447; --cv-bad: #b0504a; --cv-other: #5f7387; }
