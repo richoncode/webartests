@@ -2586,10 +2586,12 @@ var DesktopLayout = class {
   splitValue = null;
   seq = 0;
   drag = null;
+  homeStrip = null;
   armed = false;
   swallowClick = false;
   ghost = null;
   dropLayer = null;
+  marker = null;
   hot = null;
   setEls = /* @__PURE__ */ new Map();
   stripEls = /* @__PURE__ */ new Map();
@@ -3009,11 +3011,7 @@ var DesktopLayout = class {
     const want = [];
     if (tabbed) {
       const strip = this.stripFor(set.id, r);
-      const ids = members.map((p) => p.def.id).join(" ");
-      if (strip.dataset["ids"] !== ids) {
-        strip.dataset["ids"] = ids;
-        strip.replaceChildren(...members.map((p) => this.tabButton(r, p)));
-      }
+      this.fillStrip(strip, r, members);
       for (const b of strip.children) b.setAttribute("aria-selected", String(b.getAttribute("data-tab") === shown?.def.id));
       want.push(strip);
     }
@@ -3046,6 +3044,48 @@ var DesktopLayout = class {
       this.setEls.set(id, el5);
     }
     return el5;
+  }
+  /** Rebuild a tab strip. A pure reorder keeps the buttons and slides them; anything else replaces them. */
+  fillStrip(strip, r, members) {
+    const ids = members.map((p) => p.def.id).join(" ");
+    if (strip.dataset["ids"] === ids) return;
+    const prev = (strip.dataset["ids"] ?? "").split(" ").filter((s2) => s2 !== "");
+    const next = members.map((p) => p.def.id);
+    const same = prev.length === next.length && next.every((id) => prev.includes(id));
+    if (!same) {
+      strip.dataset["ids"] = ids;
+      strip.replaceChildren(...members.map((p) => this.tabButton(r, p)));
+      return;
+    }
+    const before = /* @__PURE__ */ new Map();
+    for (const child of strip.children) {
+      if (!(child instanceof HTMLElement)) continue;
+      const id = child.getAttribute("data-tab");
+      if (id !== null) before.set(id, child.getBoundingClientRect().left);
+    }
+    const buttons = [];
+    for (const p of members) {
+      const have = [...strip.children].find((c) => c instanceof HTMLElement && c.getAttribute("data-tab") === p.def.id);
+      buttons.push(have instanceof HTMLElement ? have : this.tabButton(r, p));
+    }
+    for (let i = 0; i < buttons.length; i++) {
+      const b = buttons[i];
+      if (b !== void 0 && strip.children[i] !== b) strip.insertBefore(b, strip.children[i] ?? null);
+    }
+    strip.dataset["ids"] = ids;
+    for (const b of buttons) {
+      const id = b.getAttribute("data-tab") ?? "";
+      const was = before.get(id);
+      if (was === void 0) continue;
+      const dx = Math.round(was - b.getBoundingClientRect().left);
+      if (dx === 0) continue;
+      b.style.transition = "none";
+      b.style.transform = `translateX(${dx}px)`;
+      requestAnimationFrame(() => {
+        b.style.transition = "transform 140ms ease";
+        b.style.transform = "";
+      });
+    }
   }
   stripFor(id, r) {
     let strip = this.stripEls.get(id);
@@ -3197,6 +3237,7 @@ var DesktopLayout = class {
     const pid2 = e.pointerId;
     const x0 = e.clientX;
     const y0 = e.clientY;
+    const home = host.classList.contains("region-tab") ? host.closest(".region-tabs") : null;
     let started = false;
     const stop = () => {
       this.armed = false;
@@ -3211,13 +3252,21 @@ var DesktopLayout = class {
         if (Math.hypot(m.clientX - x0, m.clientY - y0) < 6) return;
         started = true;
         this.swallowClick = true;
-        this.beginDrag(id);
+        this.homeStrip = home instanceof HTMLElement ? home : null;
+        if (this.homeStrip !== null && this.insideStrip(this.homeStrip, m.clientX, m.clientY)) this.beginReorder(id);
+        else this.beginDrag(id);
         try {
           document.body.setPointerCapture(pid2);
         } catch {
         }
       }
       m.preventDefault();
+      const strip = this.homeStrip;
+      if (this.drag?.reordering && strip !== null && this.insideStrip(strip, m.clientX, m.clientY)) {
+        this.slideTab(m.clientX);
+        return;
+      }
+      if (this.drag?.reordering) this.undock();
       this.dragMove(m.clientX, m.clientY);
     };
     const up = (m) => {
@@ -3236,14 +3285,31 @@ var DesktopLayout = class {
     window.addEventListener("pointercancel", up);
     window.addEventListener("keydown", key);
   }
+  /** A tab dragged along its own strip stays docked and the neighbours slide. Leaving the strip undocks it. */
+  beginReorder(id) {
+    const wasExplicit = this.explicit;
+    this.materialize();
+    this.drag = { id, snap: cloneDocks(this.docks), wasExplicit, reordering: true };
+  }
   beginDrag(id) {
     const wasExplicit = this.explicit;
     this.materialize();
     const snap2 = cloneDocks(this.docks);
     this.removePane(id);
-    this.drag = { id, snap: snap2, wasExplicit };
-    this.el.dataset["drag"] = "1";
+    this.drag = { id, snap: snap2, wasExplicit, reordering: false };
+    this.showGhost(id);
+  }
+  /** The in-strip reorder has left the strip: take the pane out and follow the pointer. */
+  undock() {
+    const drag = this.drag;
+    if (drag === null || !drag.reordering) return;
+    drag.reordering = false;
+    this.removePane(drag.id);
     this.arrange(this.last);
+    this.showGhost(drag.id);
+  }
+  showGhost(id) {
+    this.el.dataset["drag"] = "1";
     const title = this.last.find((p) => p.def.id === id)?.def.title ?? id;
     this.ghost = h("div", { class: "dock-ghost", "aria-hidden": "true" }, title);
     document.body.append(this.ghost);
@@ -3255,10 +3321,15 @@ var DesktopLayout = class {
     const drag = this.drag;
     if (drag === null) return;
     const hot = why === "drop" ? this.hot : null;
+    const reordering = drag.reordering;
     this.drag = null;
     this.hot = null;
+    this.homeStrip = null;
     this.clearChrome();
-    if (hot !== null) {
+    if (reordering && why === "drop") {
+      this.arrange(this.last);
+      this.rememberCustom();
+    } else if (!reordering && hot !== null) {
       this.dropPane(drag.id, hot);
       this.arrange(this.last);
       this.rememberCustom();
@@ -3277,7 +3348,66 @@ var DesktopLayout = class {
     this.ghost = null;
     this.dropLayer?.remove();
     this.dropLayer = null;
+    this.marker?.remove();
+    this.marker = null;
     document.body.classList.remove("dock-dragging");
+  }
+  /** Slide `id` to the gap under x. The index counts the other tabs, so the dragged tab's own box does not flicker. */
+  slideTab(x) {
+    const drag = this.drag;
+    const strip = this.homeStrip;
+    if (drag === null || strip === null) return;
+    const located = this.locate(drag.id);
+    if (located === void 0) return;
+    const at2 = this.insertionIndex(strip, x, drag.id);
+    if (this.moveTo(located.set, drag.id, at2)) this.arrange(this.last);
+    this.placeMarker(strip, at2, drag.id);
+  }
+  locate(id) {
+    for (const r of REGIONS) {
+      const set = this.docks[r].sets.find((s2) => s2.panes.includes(id));
+      if (set !== void 0) return { set };
+    }
+    return void 0;
+  }
+  /** Where `x` falls among the strip's tabs. `ignore` is left out (the tab being slid). */
+  insertionIndex(strip, x, ignore) {
+    const buttons = [...strip.querySelectorAll(".region-tab")];
+    let index = 0;
+    for (const b of buttons) {
+      if (ignore !== null && b.getAttribute("data-tab") === ignore) continue;
+      const r = b.getBoundingClientRect();
+      if (x < r.left + r.width / 2) return index;
+      index += 1;
+    }
+    return index;
+  }
+  moveTo(set, id, at2) {
+    const from = set.panes.indexOf(id);
+    if (from < 0 || at2 === from) return false;
+    const next = set.panes.filter((p) => p !== id);
+    next.splice(Math.max(0, Math.min(at2, next.length)), 0, id);
+    set.panes = next;
+    return true;
+  }
+  placeMarker(strip, index, ignore) {
+    const buttons = [...strip.querySelectorAll(".region-tab")].filter((b) => ignore === null || b.getAttribute("data-tab") !== ignore);
+    const target = buttons[index];
+    const prev = buttons[index - 1] ?? buttons[buttons.length - 1];
+    const box = target?.getBoundingClientRect() ?? prev?.getBoundingClientRect() ?? strip.getBoundingClientRect();
+    const left = target !== void 0 ? box.left : prev !== void 0 ? box.right : box.left;
+    if (this.marker === null) {
+      this.marker = h("div", { class: "tab-insert", "aria-hidden": "true" });
+      document.body.append(this.marker);
+    }
+    this.marker.dataset["index"] = String(index);
+    this.marker.style.left = `${Math.round(left)}px`;
+    this.marker.style.top = `${Math.round(box.top)}px`;
+    this.marker.style.height = `${Math.round(box.height)}px`;
+  }
+  insideStrip(strip, x, y) {
+    const r = strip.getBoundingClientRect();
+    return x >= r.left - 8 && x < r.right + 8 && y >= r.top - 6 && y < r.bottom + 12;
   }
   removePane(id) {
     for (const r of REGIONS) {
@@ -3308,7 +3438,8 @@ var DesktopLayout = class {
       const set = dock.sets.find((s2) => s2.id === hot.setId);
       if (set === void 0) dock.sets.push({ id: this.freshId(), panes: [id], active: id, mode: "tabs" });
       else {
-        set.panes.push(id);
+        const at2 = Math.max(0, Math.min(hot.index, set.panes.length));
+        set.panes.splice(at2, 0, id);
         set.active = id;
         set.mode = "tabs";
       }
@@ -3328,9 +3459,26 @@ var DesktopLayout = class {
       this.ghost.style.top = `${Math.round(y + 14)}px`;
     }
     const zones = this.zones();
-    const hot = this.zoneAt(zones, x, y);
-    this.hot = hot === null ? null : { region: hot.region, setId: hot.setId, kind: hot.kind };
-    this.paintZones(zones, hot);
+    const hit = this.zoneAt(zones, x, y);
+    if (hit === null) {
+      this.hot = null;
+      this.marker?.remove();
+      this.marker = null;
+    } else if (hit.kind === "tabs") {
+      const strip = this.setEls.get(hit.setId)?.querySelector(":scope > .region-tabs");
+      const index = strip instanceof HTMLElement ? this.insertionIndex(strip, x, null) : 0;
+      this.hot = { region: hit.region, setId: hit.setId, kind: hit.kind, index };
+      if (strip instanceof HTMLElement) this.placeMarker(strip, index, null);
+      else {
+        this.marker?.remove();
+        this.marker = null;
+      }
+    } else {
+      this.hot = { region: hit.region, setId: hit.setId, kind: hit.kind, index: 0 };
+      this.marker?.remove();
+      this.marker = null;
+    }
+    this.paintZones(zones, hit);
   }
   zones() {
     const out = [];
@@ -22606,7 +22754,7 @@ var TimelineRenderer = class {
       this.stale = false;
     } else if (blit !== 0) this.scroll(ctx, t2, blit, cp, vp.width);
     this.vp = vp;
-    if (full || blit !== 0) this.ruler(ctx, t2, vp, dpr);
+    if (full || blit !== 0) this.ruler(ctx, this.canvas, t2, vp, dpr);
     let columns = 0;
     for (let i = 0; i < this.rows.length; i++) {
       const row = this.rows[i];
@@ -22807,13 +22955,21 @@ var TimelineRenderer = class {
     p.setTransform(new DOMMatrix([1, 0, 0, 1, -(vp.left * cp % 8 + 8) % 8, 0]));
     return p;
   }
+  /** The seconds strip, on its own canvas so it can stay pinned while the lanes scroll. */
+  paintRuler(canvas, dpr, t2, vp) {
+    const ctx = canvas.getContext("2d");
+    if (ctx === null || canvas.width === 0) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    this.ruler(ctx, canvas, t2, vp, dpr);
+  }
   /** The ruler: studio time in seconds, a tick at least 80 CSS px apart. */
-  ruler(ctx, t2, vp, dpr) {
+  ruler(ctx, canvas, t2, vp, dpr) {
     const cp = colPx(dpr);
     const W = vp.width * cp;
     const H = Math.round(RULER_H * dpr);
     ctx.fillStyle = t2.bg;
-    ctx.fillRect(0, 0, this.canvas.width, H);
+    ctx.fillRect(0, 0, canvas.width, H);
     ctx.fillStyle = t2.axis;
     ctx.fillRect(0, H - 1, W, 1);
     const minUs = 80 * dpr / cp * vp.colUs;
@@ -23035,6 +23191,17 @@ function timelinePane(store, opts) {
       head.append(info, outInfo, cmpInfo, navInfo, hoverInfo, liveBtn);
       const body = document.createElement("div");
       body.className = "timeline-body";
+      const rulerBar = document.createElement("div");
+      rulerBar.className = "timeline-ruler";
+      rulerBar.style.height = `${RULER_H}px`;
+      rulerBar.style.marginBottom = `-${RULER_H}px`;
+      const rulerGap = document.createElement("div");
+      rulerGap.className = "timeline-ruler-gap";
+      const rulerCv = document.createElement("canvas");
+      rulerCv.className = "timeline-ruler-cv";
+      rulerBar.append(rulerGap, rulerCv);
+      const lanes = document.createElement("div");
+      lanes.className = "timeline-lanes";
       const gutter2 = document.createElement("div");
       gutter2.className = "timeline-gutter";
       const wrap = document.createElement("div");
@@ -23045,11 +23212,15 @@ function timelinePane(store, opts) {
       const over = document.createElement("canvas");
       over.className = "timeline-overlay";
       wrap.append(base2, marksCv, over);
-      body.append(gutter2, wrap);
+      lanes.append(gutter2, wrap);
+      body.append(rulerBar, lanes);
+      el5.classList.add("timeline");
       el5.append(head, body);
       el5.style.display = "flex";
       el5.style.flexDirection = "column";
       el5.style.overflow = "hidden";
+      el5.style.height = "100%";
+      el5.style.minHeight = "0";
       body.tabIndex = 0;
       const renderer = new TimelineRenderer(base2);
       let rows = [];
@@ -23060,12 +23231,14 @@ function timelinePane(store, opts) {
       let baseFit = null;
       let overFit = null;
       let stopFits = null;
+      let rulerFit = null;
       let marksFit = null;
       let marksKey = "";
       let lastMarksAsk = -Infinity;
       let colUs = ZOOM_STEPS[0] ?? 2e3;
       let vp = null;
       let following = true;
+      let prevTake = null;
       let plan = newPlan(colUs);
       let lastPaint = -Infinity;
       let lastEvict = -Infinity;
@@ -23101,10 +23274,14 @@ function timelinePane(store, opts) {
           marksFit = f;
           marksKey = "";
         }, { height: h2 });
+        const u = autoFit(rulerCv, (f) => {
+          rulerFit = f;
+        }, { height: RULER_H });
         stopFits = () => {
           a();
           b();
           m();
+          u();
         };
       };
       const relayout = () => {
@@ -23151,6 +23328,11 @@ function timelinePane(store, opts) {
         if (f === null) return;
         const width = columnsFor(base2.width, f.dpr);
         const liveH = opts.live?.() ?? null;
+        if (opts.transport !== void 0) {
+          const st = opts.transport();
+          if (st === "run" && prevTake !== "run" && prevTake !== "pause") following = true;
+          prevTake = st;
+        }
         if (following && liveH !== null) vp = follow(colUs, width, liveH);
         else if (vp === null) vp = { colUs, width, left: Math.floor((opts.playhead?.() ?? 0) / colUs) - Math.floor(width / 2) };
         else vp = { ...vp, colUs, width };
@@ -23176,6 +23358,7 @@ function timelinePane(store, opts) {
           }
         }
         const stats = renderer.paint(f.dpr, tokens, store.get(), rows.filter((r) => isTileTrack(r.track)), vp, { full: opts.fullRepaint === true, set: rowsSet });
+        if (rulerFit !== null) renderer.paintRuler(rulerCv, rulerFit.dpr, tokens, vp);
         marksLayer(now, nodes, liveH);
         overlay(liveH);
         labels();
@@ -23194,7 +23377,7 @@ function timelinePane(store, opts) {
           if (cmpInfo.textContent !== cmp) cmpInfo.textContent = cmp;
         }
         liveBtn.disabled = live || liveH === null;
-        const pressed = live ? "true" : "false";
+        const pressed = following ? "true" : "false";
         if (liveBtn.getAttribute("aria-pressed") !== pressed) liveBtn.setAttribute("aria-pressed", pressed);
         opts.onPaint?.(stats, performance.now() - t0);
       };
@@ -24744,6 +24927,7 @@ if (root !== null) {
       marks: marks2,
       selection: new SelectionStore(),
       live: () => binding.mode() === "live" ? binding.transportAt(performance.now()) : null,
+      transport: () => transport.get()?.state ?? null,
       playhead: () => binding.viewPlayhead(performance.now()),
       mode: () => binding.mode() ?? "live",
       scrub: scrubTo,
