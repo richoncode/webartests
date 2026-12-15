@@ -1,0 +1,1523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Juggling notations — Ball Studio</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0d0d0d; color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 15px; line-height: 1.7;
+    min-height: 100vh; padding: 60px 24px 80px;
+  }
+  a.back { display: inline-block; margin-bottom: 40px; color: #555; text-decoration: none; font-size: 14px; }
+  a.back:hover { color: #aaa; }
+  .page { max-width: 960px; margin: 0 auto; }
+  .kicker { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: #5b9bd5; margin-bottom: 8px; }
+  h1 { font-size: 32px; font-weight: 800; letter-spacing: -0.4px; margin-bottom: 8px; }
+  .lede { color: #888; font-size: 15px; line-height: 1.6; max-width: 740px; margin-bottom: 14px; }
+  h2 { font-size: 22px; font-weight: 700; margin: 48px 0 10px; }
+  h3 { font-size: 16px; font-weight: 650; margin: 22px 0 8px; color: #fff; }
+  p { color: #bbb; margin: 0 0 12px; max-width: 760px; }
+  a { color: #5b9bd5; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  a.back { color: #555; }
+  a.back:hover { color: #aaa; text-decoration: none; }
+  code, .mono { font-family: 'SF Mono', 'Fira Code', ui-monospace, monospace; font-size: 12.5px; }
+  code { color: #ddd; background: #111; border: 1px solid #262626; border-radius: 4px; padding: 1px 5px; }
+  .toc { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 8px 0 28px; }
+  .toc a { font-size: 13px; }
+  .callout {
+    border-left: 3px solid #5b9bd5; border-radius: 0 6px 6px 0;
+    padding: 12px 16px; font-size: 14px; color: #bbb; line-height: 1.7;
+    margin: 0 0 18px; background: #0d1620; max-width: 760px;
+  }
+  .callout.orange { background: #1a1200; border-color: #f0a040; }
+  .callout strong { color: #fff; }
+  .table-wrap { overflow-x: auto; margin: 8px 0 18px; border: 1px solid #2a2a2a; border-radius: 12px; }
+  table { width: 100%; border-collapse: collapse; min-width: 760px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #222; vertical-align: top; font-size: 13px; color: #bbb; line-height: 1.5; }
+  th { color: #888; font-size: 11px; letter-spacing: 0.4px; text-transform: uppercase; background: #141414; }
+  tr:last-child td { border-bottom: none; }
+  .stage {
+    background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 16px;
+    padding: 14px; margin: 12px 0 18px;
+  }
+  canvas {
+    display: block; width: 100%; height: 280px; border-radius: 10px; background: #101010;
+  }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+  button, .presets button {
+    background: #1a1a1a; border: 1px solid #333; color: #ccc;
+    padding: 8px 14px; border-radius: 6px; font-size: 13px; cursor: pointer;
+    font-family: inherit; min-height: 44px;
+  }
+  button:hover { background: #222; border-color: #555; color: #fff; }
+  button.primary { background: #1e2d40; border-color: #5b9bd5; color: #5b9bd5; }
+  label.speed { display: flex; align-items: center; gap: 8px; color: #888; font-size: 13px; min-height: 44px; }
+  input[type="range"] { width: min(180px, 40vw); accent-color: #5b9bd5; }
+  input[type="text"] {
+    background: #111; border: 1px solid #333; color: #fff; border-radius: 8px;
+    padding: 10px 12px; font: 15px 'SF Mono', ui-monospace, monospace;
+    width: min(280px, 100%); min-height: 44px;
+  }
+  input[type="text"]:focus { outline: 1px solid #5b9bd5; border-color: #5b9bd5; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 8px 0 12px; }
+  .status { font-size: 14px; color: #ccc; margin: 8px 0; max-width: 760px; }
+  .status strong { color: #fff; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .pair h3 { margin-top: 0; }
+  .diagram { background: #111; border: 1px solid #2a2a2a; border-radius: 12px; padding: 8px; overflow-x: auto; margin: 8px 0 14px; }
+  .diagram svg { display: block; width: 100%; height: auto; }
+  pre {
+    background: #111; border: 1px solid #2a2a2a; border-radius: 12px;
+    padding: 14px 16px; overflow-x: auto; margin: 8px 0 14px;
+    font-family: 'SF Mono', 'Fira Code', ui-monospace, monospace;
+    font-size: 12px; line-height: 1.55; color: #ddd;
+  }
+  .src { font-size: 13px; color: #888; margin: 0 0 10px; }
+  ul.clean { margin: 0 0 14px 18px; color: #bbb; max-width: 760px; }
+  ul.clean li { margin: 0 0 6px; }
+  .sources li { margin: 0 0 8px; }
+  @media (max-width: 700px) {
+    body { padding: 40px 16px 60px; }
+    h1 { font-size: 28px; }
+    .pair { grid-template-columns: 1fr; }
+    canvas { height: 240px; }
+  }
+</style>
+</head>
+<body>
+<a class="back" href="../index.html">← Embedded</a>
+<div class="page">
+  <p class="kicker">Ball Studio</p>
+  <h1>Juggling notations</h1>
+  <p class="lede">How jugglers write a pattern down, and what each notation can and cannot say. Ball Studio’s balls carry LEDs and motion sensors; a notation is the schedule those balls are trying to follow. The animations below are a siteswap simulator: beats, a short hand carry, and a parabola in between.</p>
+  <nav class="toc" aria-label="On this page">
+    <a href="#overview">Overview</a>
+    <a href="#vanilla">Vanilla siteswap</a>
+    <a href="#sync">Sync and multiplex</a>
+    <a href="#passing">Passing</a>
+    <a href="#diagrams">Ladders and causal diagrams</a>
+    <a href="#mmstd">Mills Mess states</a>
+    <a href="#beatmap">Beatmap</a>
+    <a href="#jml">JML</a>
+    <a href="#studio">What fits Ball Studio</a>
+    <a href="#sources">Sources</a>
+  </nav>
+
+  <h2 id="overview">Overview</h2>
+  <p>Siteswap, in the form jugglers usually mean, was written down by Paul Klimek in Santa Cruz in 1981 and developed again in 1985 at Caltech and at Cambridge. Wikipedia also records the names quantum juggling and Cambridge notation. A digit is not a height. It is how many beats pass before that object is thrown again. Odd and even then decide the hand, because the hands take turns.</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Notation</th>
+          <th>What it encodes</th>
+          <th>Machine-readable?</th>
+          <th>Strength</th>
+          <th>Limit</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Vanilla siteswap</td>
+          <td>Timing of throws. Hands are implied: they alternate, odd crosses, even returns.</td>
+          <td>Yes. A string of numbers.</td>
+          <td>Short, and the average is the ball count. A mod test rejects collisions.</td>
+          <td>No positions, no body style, no sync, no multiplex, no passing. Cascade and Mills Mess are both <code>3</code>.</td>
+        </tr>
+        <tr>
+          <td>Synchronous siteswap</td>
+          <td>Timing, and which hand, including crossing throws marked <code>x</code>.</td>
+          <td>Yes. Parentheses and commas.</td>
+          <td>The box and other both-hands-together patterns.</td>
+          <td>Still no arm path. In the usual form every throw is even, because a silent beat sits between pairs.</td>
+        </tr>
+        <tr>
+          <td>Multiplex siteswap</td>
+          <td>Timing when one hand throws more than one object on a beat.</td>
+          <td>Yes. Square brackets.</td>
+          <td>Stacks and splits without leaving siteswap.</td>
+          <td>The brackets do not say how the objects are fanned apart in space.</td>
+        </tr>
+        <tr>
+          <td>Passing siteswap and Prechac</td>
+          <td>Timing plus who the throw is for. A <code>p</code> is a pass. Fractions mark a staggered pass.</td>
+          <td>Yes, in more than one dialect.</td>
+          <td>Two-person patterns from one line, once you know which dialect.</td>
+          <td>The dialects are not the same string. A sync club 4-count and an async ball 4-count are both “4-count”.</td>
+        </tr>
+        <tr>
+          <td>Ladder diagram</td>
+          <td>Timing, hands, and the flight of each object. Dwell can be drawn.</td>
+          <td>No single text form.</td>
+          <td>You can see a collision. Easy to sketch from a video.</td>
+          <td>Slow to write, and crowded once there are more than two hands.</td>
+        </tr>
+        <tr>
+          <td>Causal diagram</td>
+          <td>Which throw frees a hand for the next catch. Used heavily for club passing.</td>
+          <td>No single text form.</td>
+          <td>Short arrows. A bad pass points at the throw that caused it.</td>
+          <td>The arrow is not the flight. Zips point backward. Easy to misread as a ladder.</td>
+        </tr>
+        <tr>
+          <td>MMSTD</td>
+          <td>Hand crossing: uncrossed, right over left, or left over right, and which hand throws.</td>
+          <td>Text forms exist; the original is a diagram.</td>
+          <td>Separates cascade from Mills Mess, both siteswap <code>3</code>.</td>
+          <td>Mike Day limited it to natural paths and alternating hands. It is not a throw-height notation.</td>
+        </tr>
+        <tr>
+          <td>Beatmap</td>
+          <td>Every hand on every beat, including holds and empty hands. Passing and multiplex fit the same shape.</td>
+          <td>Yes.</td>
+          <td>Sync and async are not different languages. Dwell is visible because a hold is a <code>1</code>.</td>
+          <td>Verbose for a plain cascade. Extra columns (body position, and so on) need a key.</td>
+        </tr>
+        <tr>
+          <td>JML</td>
+          <td>Explicit hand coordinates and times, throw and catch, plus symmetry that fills in the rest.</td>
+          <td>Yes. XML.</td>
+          <td>Enough for a program to animate without guessing a hand path.</td>
+          <td>Written for software. A person does not juggle from the XML.</td>
+        </tr>
+        <tr>
+          <td>MHN</td>
+          <td>For each hand and beat, where that object goes next. Any number of hands. Multiplex is an extra index.</td>
+          <td>Yes. A matrix of destinations.</td>
+          <td>Ed Carstens built it so patterns could be checked by a continuity equation.</td>
+          <td>Rarely what jugglers say out loud. It does not by itself name a body style.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="vanilla">Vanilla siteswap</h2>
+  <p>One hand throws on each beat, and the hands alternate. The number is how many beats later that same object is thrown again. A <code>3</code> is the cascade throw: it crosses, because 3 is odd. A <code>4</code> comes back to the same hand. A <code>0</code> is an empty hand. A <code>1</code> is a quick handoff to the other hand. A <code>2</code> is a hold: the same hand still has the object when it is time to throw again, and the hand has done nothing else with it, so it reads as “keep it.”</p>
+  <p>The number of objects is the average of the throw values, and that average has to be a whole number. That is not enough. The throws also have to land on different beats. For a pattern of length <em>n</em>, add the position in the pattern (starting at 0) to each throw, then take the remainder mod <em>n</em>. The pattern is valid when those remainders are all different. This is the test in Wikipedia’s siteswap article and in the juggling.org siteswap FAQ.</p>
+  <h3>Worked checks</h3>
+  <ul class="clean">
+    <li><code>3</code> — average 3. One remainder, <code>0</code>. The 3-ball cascade. Both hands do the same thing, a beat apart.</li>
+    <li><code>441</code> — (4+4+1)/3 = 3. Remainders of (4+0, 4+1, 1+2) mod 3 are 1, 2, 0. Juggling Lab calls it a box-like 3-ball pattern. It is not the synchronous box.</li>
+    <li><code>51</code> — (5+1)/2 = 3. Remainders 1, 0. The shower: one hand throws the high <code>5</code>, the other hands the ball back with a <code>1</code>. Period 2, so the hands do not swap roles.</li>
+    <li><code>531</code> — (5+3+1)/3 = 3. (5+0, 3+1, 1+2) = (5, 4, 3), mod 3 = 2, 1, 0. All different, so it is valid.</li>
+    <li><code>97531</code> — (9+7+5+3+1)/5 = 5. Remainders 4, 3, 2, 1, 0. A 5-object pattern. Wikipedia’s juggling-notation page uses this string as an example.</li>
+    <li><code>423</code> — (4+2+3)/3 = 3. Remainders 1, 0, 2. The <code>2</code> is a hold. The juggling.org FAQ walks through this family.</li>
+    <li><code>532</code> — (5+3+2)/3 = 10/3, not a whole number, so it is invalid. The remainders are also 2, 1, 1, a collision, but the average already fails.</li>
+    <li><code>432</code> — average 3, but the remainders are 1, 1, 1. Three throws would land on one beat. <code>423</code> is the rearrangement that works.</li>
+  </ul>
+  <div class="stage">
+    <div class="row">
+      <label for="swap-input">Siteswap</label>
+      <input id="swap-input" type="text" inputmode="text" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="swap-status" value="531">
+      <span class="presets" id="swap-presets"></span>
+    </div>
+    <p class="status" id="swap-status" aria-live="polite"></p>
+    <canvas id="stage-vanilla" data-h="280" aria-label="Animated siteswap"></canvas>
+    <div class="controls" id="vanilla-controls">
+      <button type="button" class="primary" data-play>Pause</button>
+      <label class="speed">Speed <input data-speed type="range" min="0.35" max="1.8" step="0.05" value="1"><span data-speed-label>1.00×</span></label>
+    </div>
+  </div>
+  <p class="src">The picture uses a carry of 0.6 beat, then a parabola whose flight lasts (throw − 0.6) beats. A <code>1</code> is a short crossing handoff. A plain <code>2</code> stays in the hand. Colours are distinct so each ball stays itself, the way LED balls would.</p>
+  <div class="diagram" id="ladder-live"></div>
+
+  <h2 id="sync">Synchronous and multiplex</h2>
+  <h3>Both hands together</h3>
+  <p>Synchronous notation puts the two hands in parentheses, left hand then right hand, as Juggling Lab defines it. An <code>x</code> crosses to the other hand. A <code>2</code> is still a hold. A <code>2x</code> is the short pass across, the synchronous cousin of a <code>1</code>. Throws are even because the notation hides an empty beat after each pair, so the numbers stay comparable to vanilla siteswap. A star, Ben Beever’s shorthand via Juggling Lab, repeats the pair with the hands swapped. <code>(4,2x)*</code> is <code>(4,2x)(2x,4)</code>, the 3-ball box. <code>(6x,4)*</code> is the 5-ball pattern Juggling Lab uses as its example of a sync phrase.</p>
+  <div class="stage">
+    <div class="presets" id="sync-presets">
+      <button type="button" data-pattern="(4,2x)*">(4,2x)* box</button>
+      <button type="button" data-pattern="(6x,4)*">(6x,4)*</button>
+      <button type="button" data-pattern="(4x,4x)">(4x,4x)</button>
+    </div>
+    <p class="status" id="sync-status"></p>
+    <canvas id="stage-sync" data-h="280" aria-label="Synchronous siteswap animation"></canvas>
+    <div class="controls" id="sync-controls">
+      <button type="button" class="primary" data-play>Pause</button>
+      <label class="speed">Speed <input data-speed type="range" min="0.35" max="1.8" step="0.05" value="1"><span data-speed-label>1.00×</span></label>
+    </div>
+  </div>
+
+  <h3>More than one object from a hand</h3>
+  <p>Brackets group throws that leave one hand on the same beat. The beat still counts as one beat. The object count is the sum of the values divided by the number of beats, not by the number of objects thrown. Juggling Lab’s example is <code>24[54]</code>, five balls. The Juggling Edge notes use <code>[33]</code> for six balls thrown in pairs along a cascade, and <code>4[43]1</code> as a four-ball cousin of <code>441</code>. A pattern is valid when each beat throws as many objects as land on it. <code>25[22]</code> sums to 11 over 3 beats, so the average is not a whole number. It is not used here.</p>
+  <div class="stage">
+    <div class="presets" id="multi-presets">
+      <button type="button" data-pattern="24[54]">24[54]</button>
+      <button type="button" data-pattern="[33]">[33]</button>
+      <button type="button" data-pattern="4[43]1">4[43]1</button>
+    </div>
+    <p class="status" id="multi-status"></p>
+    <canvas id="stage-multi" data-h="300" aria-label="Multiplex siteswap animation"></canvas>
+    <div class="controls" id="multi-controls">
+      <button type="button" class="primary" data-play>Pause</button>
+      <label class="speed">Speed <input data-speed type="range" min="0.35" max="1.8" step="0.05" value="1"><span data-speed-label>1.00×</span></label>
+    </div>
+  </div>
+  <p class="src">Inside the brackets a <code>2</code> is thrown, not held. That is the reading in the Juggling Edge notes. The two objects are drawn a little apart so both stay visible.</p>
+
+  <h2 id="passing">Passing siteswap and Prechac</h2>
+  <p>Juggling Lab writes one juggler on each side of a bar: <code>&lt;3p 3|3p 3&gt;</code> is ordinary 6-object 2-count, and <code>&lt;3p|3p&gt;</code> is all passes. Wikipedia’s four-count is <code>&lt;3333P|3333P&gt;</code>, the same idea as <code>&lt;3p 3 3 3|3p 3 3 3&gt;</code>: pass, self, self, self, from the same hand every time because the period is even. A <code>3p</code> from the right hand goes to the partner’s left, the hand a self <code>3</code> would have reached on your own body. Facing each other, that is a straight pass.</p>
+  <p>If the string contains fractions, Wikipedia’s rule is that the juggler after the bar starts half a count later, and the fractions are passes. <code>&lt;4.5 3 3|3 4.5 3&gt;</code> is the social form of <code>4.5 3 3</code>. The average is 3.5 per person, 7 objects. The same page notes that one juggler’s <code>4.5</code> is a straight pass and the other’s is a crossing pass. In the animation, A’s <code>4.5</code> lands on B’s same-side hand, and B’s <code>4.5</code> lands on A’s opposite hand.</p>
+  <p>Prechac notation, from Christophe Prechac’s 1999 description as Sean Gandini presents it, is a way to turn a solo siteswap into a symmetric staggered passing pattern, written from one juggler’s point of view with a <code>p</code> on the passes. The Highgate collection’s conversion table gives the synchronous club 4-count as siteswap <code>(6x,6x)(6,6)(6,6)(6,6)</code> and Prechac <code>3p333</code>: one single pass and three selves. That is a different rhythm from the asynchronous ball 4-count above, which is also called 4-count. The name is older than the notation.</p>
+  <div class="stage">
+    <div class="presets" id="pass-presets">
+      <button type="button" data-pass="four">4-count</button>
+      <button type="button" data-pass="three">3-count</button>
+      <button type="button" data-pass="float">4.5 3 3</button>
+    </div>
+    <p class="status" id="pass-status"></p>
+    <canvas id="stage-pass" data-h="300" aria-label="Two-juggler passing animation"></canvas>
+    <div class="controls" id="pass-controls">
+      <button type="button" class="primary" data-play>Pause</button>
+      <label class="speed">Speed <input data-speed type="range" min="0.35" max="1.8" step="0.05" value="1"><span data-speed-label>1.00×</span></label>
+    </div>
+  </div>
+  <p class="src">Schematic side view. Each juggler’s right hand is the inner one, toward the partner, drawn a little higher than the left so both hands stay visible. A straight pass runs inner-right to the partner’s outer-left.</p>
+
+  <h2 id="diagrams">Ladder diagrams and causal diagrams</h2>
+  <p>A ladder, also called a space-time or siteswap diagram, puts beats along the horizontal and one row per hand. An arc is the flight. On this page the arc ends 0.6 beat before the next throw, and the thick stub is the hand carry, matching the animations. The juggling.org FAQ draws the same kind of picture for the cascade, with time across and the two hands as two rails.</p>
+  <h3>Cascade, <code>3</code></h3>
+  <div class="diagram" id="ladder-3"></div>
+  <h3><code>441</code></h3>
+  <div class="diagram" id="ladder-441"></div>
+  <h3>Passing 4-count</h3>
+  <div class="diagram" id="ladder-pass"></div>
+  <p>A causal diagram, as Martin Frost uses it in the Highgate collection, draws a shorter arrow: not the flight, but the throw that has to happen so a hand is free for the catch. For two hands taking turns, the arrow spans throw−2 beats. A <code>3</code> points one beat forward. A <code>4</code> points two beats forward, to the same hand. A <code>1</code> points one beat backward, which is why a zip looks wrong if you expect every arrow to be a ball in the air. Frost’s walk-through of 6-club 3-count is the same rule: Anne’s right-hand pass causes Ben’s left-hand throw one beat later, because that is the hand that must empty itself to catch.</p>
+  <p>These arrows assume a long hold, the club-passing habit that you are thrown again a fixed number of beats after the catch. The animations on this page use a short carry instead, so a ball is in the air for most of its siteswap number. Read the ladders with the animations, and the causal diagrams with Frost’s rule. They are not two drawings of the same instants.</p>
+  <h3>Causal, cascade</h3>
+  <div class="diagram" id="causal-3"></div>
+  <h3>Causal, <code>441</code></h3>
+  <div class="diagram" id="causal-441"></div>
+  <h3>Causal, 6-object 3-count</h3>
+  <div class="diagram" id="causal-pass"></div>
+
+  <h2 id="mmstd">Mills Mess states</h2>
+  <div class="callout orange">
+    <strong>About the name.</strong>
+    I could not find a notation called MMSN, or a Mills Mess state notation, published by Ed Carstens. Carstens’s 1992 paper defines multi-hand notation (MHN), which he dates to summer 1991: a matrix of where each throw goes. The system that separates a cascade from Mills Mess is Mike Day’s Mills Mess State Transition Diagram, MMSTD, which he dates to around 1992 and posted to rec.juggling in February 1995.
+  </div>
+  <p>Day’s point is that the hands pass through a continuum, but only a few states matter. The hands are uncrossed, or the right is over the left, or the left is over the right. And one of the two hands is about to throw. That is six states: <code>Ul</code>, <code>Ur</code>, <code>Rl</code>, <code>Rr</code>, <code>Ll</code>, <code>Lr</code>. The capital letter is which hand is on top (<code>U</code> means uncrossed). The small letter is who throws. A cascade is the ordinary arrows back and forth between <code>Ul</code> and <code>Ur</code>. Day’s barred arrows are the outside, or reverse, throws. Siteswap does not see any of this. Both patterns are <code>3</code>.</p>
+  <p>Daniel Simu, summarising Day and Frédéric Roudaut’s text form, writes Mills Mess as <code>Ur → Rl → Rr → Ul → Lr → Ll → Ur</code>. The pair of animations is that sequence against the uncrossed cascade. The pixel positions are a schematic of those state names, not a published motion path. The right hand is drawn on the viewer’s left, as it is when the juggler faces you. When the state says a hand is over, that hand is drawn higher.</p>
+  <div class="pair">
+    <div class="stage">
+      <h3>Cascade · siteswap 3 · Ul ↔ Ur</h3>
+      <canvas id="stage-cascade" data-h="260" aria-label="Cascade animation"></canvas>
+    </div>
+    <div class="stage">
+      <h3>Mills Mess · siteswap 3 · crossing states</h3>
+      <canvas id="stage-mills" data-h="260" aria-label="Mills Mess animation"></canvas>
+    </div>
+  </div>
+  <div class="controls" id="mills-controls">
+    <button type="button" class="primary" data-play>Pause</button>
+    <label class="speed">Speed <input data-speed type="range" min="0.35" max="1.8" step="0.05" value="1"><span data-speed-label>1.00×</span></label>
+  </div>
+  <p class="src">Same clock for both, so the throws stay in step. The state name on the Mills side is the MMSTD label for that beat.</p>
+
+  <h2 id="beatmap">Beatmap</h2>
+  <p>Luke Burrage’s beatmap writes every hand on every beat. The number is how many beats later that object is notated again. A <code>0</code> is an empty hand. A <code>1</code> is a hand that is holding. There is no separate sync notation and no silent beat, so a synchronous <code>4</code> in siteswap is a <code>2</code> in beatmap: half the number, because the empty beat was never skipped. His own rules, from the 2017 notes: every manipulator is written on every beat; if an object is in a hand it is written; a letter sends it to another hand; a star swaps the hands on the repeat.</p>
+  <p>The Juggle wiki’s worked example of the 3-ball cascade is <code>(2x,1)*</code>. On one beat one hand throws across (<code>2x</code>) and the other holds (<code>1</code>). The star does the other side. The long form Daniel Simu checked with Burrage is the same pattern written out:</p>
+  <pre>L,  R
+2x, 1
+1,  2x</pre>
+  <p>That is the cascade already running in the vanilla player. Beatmap can add further columns, with a key, for things siteswap ignores, including where a hand is. It does not, by the base rules alone, draw Mills Mess. The wiki’s list also gives the 3-ball box as <code>(2,1x)*</code> and the 3-ball shower as <code>(2x,1x)</code>.</p>
+
+  <h2 id="jml">JML</h2>
+  <p>Juggling Markup Language is the pattern model inside Juggling Lab. It is XML. Where siteswap stores a number, JML stores an event: a hand, a time <code>t</code>, and coordinates <code>x</code>, <code>y</code>, <code>z</code>, plus a <code>throw</code>, <code>catch</code>, or <code>holding</code> that names a path. A path is one object’s timeline. Symmetry elements repeat and mirror that fragment so the file does not list every catch. The DTD also allows a <code>position</code> element for where the juggler’s body is. The published Burke’s Barrage example does not use one. The coordinates below are the event list from the Juggling Lab JML page, unchanged.</p>
+  <pre>&lt;jml&gt;
+  &lt;pattern&gt;
+    &lt;title&gt;Burke's Barrage&lt;/title&gt;
+    &lt;prop type="ball"/&gt;
+    &lt;setup jugglers="1" paths="3" props="1,1,1"/&gt;
+    &lt;symmetry type="delay" pperm="(1)(2)(3)" delay="1.3714"/&gt;
+    &lt;symmetry type="switchdelay" jperm="(1,1*)" pperm="(1,2)(3)"/&gt;
+    &lt;event x="1.2854" y="11.6921" z="0" t="0.0919" hand="1:left"&gt;
+      &lt;throw path="1" type="toss"/&gt;
+    &lt;/event&gt;
+    &lt;event x="-0.0837" y="77.4015" z="0" t="0.1505" hand="1:right"&gt;
+      &lt;holding path="2"/&gt;
+    &lt;/event&gt;
+    &lt;event x="-18.5196" y="18.3529" z="0" t="0.2143" hand="1:left"&gt;
+      &lt;catch path="3"/&gt;
+    &lt;/event&gt;
+    &lt;event x="33.9434" y="51.0847" z="0" t="0.3763" hand="1:right"&gt;
+      &lt;holding path="2"/&gt;
+    &lt;/event&gt;
+    &lt;event x="-20" y="0" z="0" t="0.4027" hand="1:left"&gt;
+      &lt;throw path="3" type="toss"/&gt;
+    &lt;/event&gt;
+    &lt;event x="16.9726" y="44.0451" z="0" t="0.5586" hand="1:left"&gt;
+      &lt;catch path="1"/&gt;
+    &lt;/event&gt;
+  &lt;/pattern&gt;
+&lt;/jml&gt;</pre>
+  <p>The delay symmetry repeats the fragment every 1.3714 time units and leaves each path as itself. The switchdelay mirrors left and right (the star on juggler 1) half a period later and swaps paths 1 and 2. Path 3 stays. The animation expands the snippet with those two symmetries, then flies each path from its <code>throw</code> to its next <code>catch</code> under gravity, with the hands on the event coordinates. <code>y</code> in JML is depth. This view is the front: <code>x</code> across, <code>z</code> up. Burke’s Barrage is the hand-path pattern; siteswap alone would only have said something like <code>423</code>.</p>
+  <div class="stage">
+    <canvas id="stage-jml" data-h="300" aria-label="Burke's Barrage from the JML snippet"></canvas>
+    <div class="controls" id="jml-controls">
+      <button type="button" class="primary" data-play>Pause</button>
+      <label class="speed">Speed <input data-speed type="range" min="0.35" max="1.8" step="0.05" value="1"><span data-speed-label>1.00×</span></label>
+    </div>
+  </div>
+
+  <h2 id="studio">What fits Ball Studio</h2>
+  <p>Ball Studio, today, runs vanilla and synchronous siteswap. Hand positions are fixed for a pattern, and a separate style layer says how a throw should look. That split matches what the notations are good at.</p>
+  <p><strong>Option A.</strong> Keep siteswap as the timing and the hand schedule, and keep style and hand path as a layer on top. The layer is what makes a cascade different from Mills Mess: MMSTD, or an equivalent list of hand states, lives there, not in the digits. Passing stays a siteswap dialect with a <code>p</code> and a juggler index. This is the small change. A person can still read and type the pattern. The cost is that anything the style layer does not name, the program has to guess, including dwell and the exact arc.</p>
+  <p><strong>Option B.</strong> Import and export JML when a pattern needs the coordinates. Siteswap remains the thing a person edits. JML is the thing another program can render without inventing a hand path, which is why Juggling Lab converts siteswap into JML internally. The cost is a second format, and the symmetries have to be honoured or the file is only a fragment.</p>
+  <p>Neither format says what colour an LED should be, or what an inertial sensor should report. Those stay beside the notation. Beatmap is the closest text form if the style layer ever needs a hold and an empty hand written on the same beat as the throws. MHN is the closest check if the schedule grows past two hands. Causal diagrams stay a passing-room tool, not a file format.</p>
+
+  <h2 id="sources">Sources</h2>
+  <ul class="clean sources">
+    <li><a href="https://en.wikipedia.org/wiki/Siteswap">Wikipedia, “Siteswap”</a> — vanilla, sync, multiplex, passing, the mod test, history.</li>
+    <li><a href="https://en.wikipedia.org/wiki/Juggling_notation">Wikipedia, “Juggling notation”</a> — ladders, causal diagrams, the example string 97531.</li>
+    <li><a href="https://jugglinglab.org/html/ssnotation.html">Juggling Lab, siteswap notation</a> — vanilla, <code>24[54]</code>, <code>(4,2x)(2x,4)</code>, the <code>*</code> suffix, passing <code>&lt;3p|3p&gt;</code>.</li>
+    <li><a href="https://jugglinglab.org/html/jml.html">Juggling Lab, JML</a> and the <a href="https://jugglinglab.org/html/jml_dtd.html">DTD</a> — Burke’s Barrage, the event model. Code: <a href="https://github.com/jkboyce/jugglinglab">jkboyce/jugglinglab</a>.</li>
+    <li><a href="http://www.juggling.org/help/siteswap/faq.html">juggling.org siteswap FAQ</a> — space-time diagrams, <code>423</code>, <code>441</code>, <code>531</code>, orbits, multiplex.</li>
+    <li><a href="http://www.juggling.org/help/siteswap/ssintro/">juggling.org, “An Introduction to SiteSwaps”</a>.</li>
+    <li><a href="http://www.juggling.org/papers/carstens/Mathematics_of_Juggling.pdf">Ed Carstens, “The Mathematics of Juggling” (1992)</a> — multi-hand notation. He spells Klimek as Klymack.</li>
+    <li><a href="http://roudaut.frederic.free.fr/data/juggling/articles/notation-mmstd/theorie-notation-mmstd_fichiers/handxing.txt">Mike Day, “Hand-crossing patterns” (rec.juggling, 17 Feb 1995)</a> — MMSTD. Summary: <a href="https://danielsimu.nl/research/posts/existing_juggling_notations/">Daniel Simu, existing notations</a>.</li>
+    <li><a href="https://juggle.fandom.com/wiki/Beatmap">Juggle wiki, “Beatmap”</a> and <a href="https://lukeburrage.com/blog/archives/2493">Luke Burrage, Beatmap 101</a>. Long cascade form checked with Burrage: <a href="https://danielsimu.nl/research/posts/notation_comparison/">Simu’s comparison</a>.</li>
+    <li><a href="https://www.jugglingpatterns.de/wiki/Causal_Diagram">jugglingpatterns.de, causal diagrams</a> and <a href="https://juggle.me.uk/passing/highgate2014-05-16.pdf">Martin Frost / Highgate collection (2014)</a> — causal arrows, Prechac <code>3p333</code>, 4-count.</li>
+    <li><a href="https://jugglingedge.com/pdf/SymmetricPatternsClassified_SG_2008-02-24.pdf">Sean Gandini, “Staggered Symmetric Passing” (2008)</a> — Prechac transformation, passing <code>p</code>.</li>
+    <li><a href="https://www.jugglingedge.com/help/siteswapnotes.php">Juggling Edge, siteswap notes</a> — <code>[33]</code>, <code>4[43]1</code>, multiplex <code>2</code>s thrown.</li>
+    <li><a href="https://www.jugglingpatterns.de/wiki/4-count">jugglingpatterns.de, 4-count</a> — <code>3p 3 3 3</code>.</li>
+  </ul>
+</div>
+<script>
+/* Siteswap simulator used by the ball-notation page. Times are in beats. */
+(function (root) {
+  const DWELL = 0.6;
+
+  function mod(a, n) {
+    return ((a % n) + n) % n;
+  }
+
+  function throwValue(ch) {
+    if (ch >= "0" && ch <= "9") return ch.charCodeAt(0) - 48;
+    if (ch >= "a" && ch <= "z") return ch.charCodeAt(0) - 97 + 10;
+    return null;
+  }
+
+  function parsePattern(input) {
+    const raw = String(input || "").trim().toLowerCase().replace(/\s+/g, "");
+    if (!raw) return { ok: false, error: "Type a siteswap, for example 531." };
+    if (/[p|<>]/.test(raw)) {
+      return { ok: false, error: "Passing patterns are the presets in the passing section. This box reads vanilla, multiplex, and synchronous siteswap." };
+    }
+    let s = raw;
+    let mirrored = false;
+    if (s.endsWith("*")) {
+      mirrored = true;
+      s = s.slice(0, -1);
+      if (!s.includes("(")) {
+        return { ok: false, error: "The * suffix mirrors a synchronous pattern. It needs parentheses, as in (4,2x)*." };
+      }
+    }
+    let i = 0;
+    const parts = [];
+    function peek() { return s[i]; }
+    function readNumber() {
+      if (peek() === "{") {
+        const end = s.indexOf("}", i);
+        if (end < 0) throw new Error("Missing }.");
+        const n = Number(s.slice(i + 1, end));
+        if (!Number.isInteger(n) || n < 0) throw new Error("Braces must hold a non-negative integer.");
+        i = end + 1;
+        return n;
+      }
+      const v = throwValue(peek() || "");
+      if (v == null || (s[i] >= "0" && s[i] <= "9" && s[i + 1] >= "0" && s[i + 1] <= "9" && peek() !== undefined)) {
+        // multi-digit only inside braces; a second digit is the next throw
+      }
+      if (v == null) throw new Error("Expected a throw value.");
+      i += 1;
+      return v;
+    }
+    function readThrow() {
+      let values;
+      if (peek() === "[") {
+        i += 1;
+        values = [];
+        while (peek() && peek() !== "]") values.push(readThrowAtom());
+        if (peek() !== "]") throw new Error("Missing ].");
+        i += 1;
+        if (values.length < 2) throw new Error("A multiplex needs at least two throws inside [].");
+        return values;
+      }
+      return [readThrowAtom()];
+    }
+    function readThrowAtom() {
+      const value = readNumber();
+      let cross = false;
+      if (peek() === "x") { cross = true; i += 1; }
+      return { value, cross };
+    }
+    try {
+      while (i < s.length) {
+        if (peek() === "(") {
+          i += 1;
+          const left = readThrow();
+          if (peek() !== ",") throw new Error("A synchronous pair needs a comma.");
+          i += 1;
+          const right = readThrow();
+          if (peek() !== ")") throw new Error("Missing ).");
+          i += 1;
+          parts.push({ kind: "sync", left, right });
+        } else if (peek() === "[") {
+          parts.push({ kind: "multi", throws: readThrow() });
+        } else {
+          const atom = readThrowAtom();
+          if (atom.cross) throw new Error("An x belongs on a synchronous throw or a pass. Vanilla throws cross when they are odd.");
+          parts.push({ kind: "async", throws: [atom] });
+        }
+      }
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+    if (!parts.length) return { ok: false, error: "Type a siteswap, for example 531." };
+
+    if (mirrored) {
+      if (parts.some((p) => p.kind !== "sync")) {
+        return { ok: false, error: "The * suffix applies to a synchronous pattern such as (6x,4)*." };
+      }
+      const flipped = parts.map((p) => ({ kind: "sync", left: p.right.map(flipCross), right: p.left.map(flipCross) }));
+      parts.push(...flipped);
+    }
+
+    const sync = parts.some((p) => p.kind === "sync");
+    const async = parts.some((p) => p.kind !== "sync");
+    if (sync && async) {
+      return {
+        ok: false,
+        error: "This player does not animate mixed async and sync strings. Juggling Lab does, using an empty beat after each synchronous pair."
+      };
+    }
+    if (sync) return finishSync(parts, raw);
+    return finishAsync(parts, raw);
+  }
+
+  function flipCross(th) {
+    return { value: th.value, cross: th.cross };
+  }
+
+  function finishAsync(parts, raw) {
+    const beats = parts.map((p) => p.throws || p.left);
+    const n = beats.length;
+    const flat = beats.flat();
+    const sum = flat.reduce((s, t) => s + t.value, 0);
+    const balls = sum / n;
+    const residues = [];
+    const landCount = Array(n).fill(0);
+    const throwCount = beats.map((b) => b.length);
+    for (let i = 0; i < n; i++) {
+      for (const th of beats[i]) landCount[mod(i + th.value, n)] += 1;
+      if (beats[i].length === 1) residues.push(mod(i + beats[i][0].value, n));
+    }
+    beats.forEach((beat) => {
+      if (beat.length > 1) beat.forEach((th) => { th.multiplex = true; });
+      beat.forEach((th) => { if (th.value % 2 === 1) th.cross = true; });
+    });
+    const multiplex = beats.some((b) => b.length > 1);
+    let collision = false;
+    const bad = [];
+    for (let i = 0; i < n; i++) {
+      if (landCount[i] !== throwCount[i]) {
+        collision = true;
+        bad.push(i);
+      }
+    }
+    const integerBalls = Number.isInteger(balls);
+    const ok = integerBalls && !collision;
+    let error = "";
+    if (!integerBalls) error = "The average is " + balls.toFixed(2) + ", which is not a whole number of balls.";
+    else if (collision) error = "Two throws land on the same beat, so the hands cannot catch them as written.";
+    return {
+      ok,
+      error,
+      raw,
+      kind: multiplex ? "multiplex" : "vanilla",
+      beats,
+      period: n,
+      balls: integerBalls ? balls : null,
+      average: balls,
+      residues: multiplex ? null : residues,
+      landCount,
+      throwCount,
+      sync: false
+    };
+  }
+
+  function finishSync(parts, raw) {
+    const odds = [];
+    parts.forEach((p, idx) => {
+      for (const th of [...p.left, ...p.right]) if (th.value % 2) odds.push(idx);
+    });
+    // Expanded beat grid: pair, empty, pair, empty...
+    const grid = [];
+    parts.forEach((p) => {
+      grid.push({ left: p.left, right: p.right });
+      grid.push(null);
+    });
+    const n = grid.length;
+    const land = Array.from({ length: n }, () => ({ L: 0, R: 0 }));
+    const thr = Array.from({ length: n }, () => ({ L: 0, R: 0 }));
+    let sum = 0;
+    let throwN = 0;
+    for (let i = 0; i < n; i++) {
+      const cell = grid[i];
+      if (!cell) continue;
+      thr[i].L = cell.left.length;
+      thr[i].R = cell.right.length;
+      for (const th of cell.left) {
+        sum += th.value;
+        throwN += 1;
+        const dest = th.cross ? "R" : "L";
+        land[mod(i + th.value, n)][dest] += 1;
+      }
+      for (const th of cell.right) {
+        sum += th.value;
+        throwN += 1;
+        const dest = th.cross ? "L" : "R";
+        land[mod(i + th.value, n)][dest] += 1;
+      }
+    }
+    const balls = sum / throwN;
+    let collision = false;
+    for (let i = 0; i < n; i++) {
+      if (land[i].L !== thr[i].L || land[i].R !== thr[i].R) collision = true;
+    }
+    const integerBalls = Number.isInteger(balls);
+    const evenOk = odds.length === 0;
+    const ok = integerBalls && !collision && evenOk;
+    let error = "";
+    if (!evenOk) error = "Synchronous throws in this notation are even. An odd number would need Juggling Lab's mixed-rhythm rules.";
+    else if (!integerBalls) error = "The average is " + balls.toFixed(2) + ", which is not a whole number of balls.";
+    else if (collision) error = "Two throws arrive at the same hand on the same beat.";
+    return {
+      ok,
+      error,
+      raw,
+      kind: "sync",
+      grid,
+      period: n,
+      balls: integerBalls ? balls : null,
+      average: balls,
+      sync: true,
+      oddThrows: odds
+    };
+  }
+
+  function other(hand) { return hand === "R" ? "L" : "R"; }
+
+  function schedule(pattern, cycles, start) {
+    if (!pattern.ok) return [];
+    const t0 = start || 0;
+    const events = [];
+    if (pattern.kind === "sync") {
+      const n = pattern.period;
+      const total = n * cycles;
+      for (let t = t0; t < t0 + total; t++) {
+        const cell = pattern.grid[mod(t, n)];
+        if (!cell) continue;
+        addHand(events, t, 0, "L", cell.left);
+        addHand(events, t, 0, "R", cell.right);
+      }
+    } else {
+      const n = pattern.period;
+      const total = n * cycles;
+      for (let t = t0; t < t0 + total; t++) {
+        const hand = mod(t, 2) === 0 ? "R" : "L";
+        addHand(events, t, 0, hand, pattern.beats[mod(t, n)]);
+      }
+    }
+    linkEvents(events);
+    return events;
+  }
+
+  function addHand(events, t, j, hand, throws) {
+    const sorted = throws.map((th, idx) => ({ th, idx })).sort((a, b) => a.th.value - b.th.value || a.idx - b.idx);
+    sorted.forEach((item, slot) => {
+      const th = item.th;
+      if (th.value === 0) return;
+      const cross = patternCross(th, hand);
+      const hold = isHold(th);
+      events.push({
+        t,
+        j,
+        fromHand: hand,
+        value: th.value,
+        cross,
+        hold,
+        slot,
+        toJ: j,
+        toHand: cross ? other(hand) : hand,
+        pass: false
+      });
+    });
+  }
+
+  function patternCross(th, hand) {
+    if (th.cross) return true;
+    return false;
+  }
+
+  function isHold(th) {
+    // A plain 2 is a hold. A 2x is a zip. A 2 inside a multiplex is thrown.
+    return th.value === 2 && !th.cross && !th.multiplex;
+  }
+
+  function linkEvents(events) {
+    const groups = new Map();
+    for (const e of events) {
+      const key = e.j + "|" + e.fromHand + "|" + e.t.toFixed(4);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(e);
+    }
+    const landings = new Map();
+    for (const e of events) {
+      const key = e.toJ + "|" + e.toHand + "|" + (e.t + e.value).toFixed(4);
+      if (!landings.has(key)) landings.set(key, []);
+      landings.get(key).push(e);
+    }
+    for (const [key, incoming] of landings) {
+      incoming.sort((a, b) => a.value - b.value || a.t - b.t);
+      const dest = (groups.get(key) || []).slice().sort((a, b) => a.value - b.value || a.slot - b.slot);
+      incoming.forEach((e, i) => {
+        e.next = dest[i] || null;
+        if (e.next) e.next.prev = e;
+      });
+    }
+    const pointed = new Set(events.filter((e) => e.next).map((e) => e.next));
+    const visited = new Set();
+    let id = 0;
+    function walk(start) {
+      let cur = start;
+      const guard = new Set();
+      while (cur && !visited.has(cur) && !guard.has(cur)) {
+        guard.add(cur);
+        visited.add(cur);
+        cur.ball = id;
+        cur = cur.next;
+      }
+    }
+    for (const e of events) if (!pointed.has(e)) { walk(e); id += 1; }
+    for (const e of events) if (!visited.has(e)) { walk(e); id += 1; }
+    return id;
+  }
+
+  function passingSchedule(spec, cycles, startK) {
+    // spec: { a: [{value, pass}], b: [{value, pass}], stagger }
+    const events = [];
+    const pa = spec.a.length;
+    const k0 = startK || 0;
+    const count = cycles * pa;
+    for (let k = k0; k < k0 + count; k++) {
+      const ia = mod(k, pa);
+      const ib = mod(k, spec.b.length);
+      pushPasser(events, 0, k, spec.a[ia], k);
+      pushPasser(events, 1, k + spec.stagger, spec.b[ib], k);
+    }
+    // Fix destination hands from the throw grid, then link.
+    const at = new Map();
+    for (const e of events) {
+      const key = e.j + "|" + e.t.toFixed(4);
+      at.set(key, e);
+    }
+    for (const e of events) {
+      const landT = e.t + e.value;
+      const dest = at.get(e.toJ + "|" + landT.toFixed(4));
+      if (!dest) { e.toHand = null; continue; }
+      e.toHand = dest.fromHand;
+    }
+    // slot is 0 for all these
+    linkEvents(events);
+    return events;
+  }
+
+  function pushPasser(events, j, t, th, k) {
+    const fromHand = mod(k, 2) === 0 ? "R" : "L";
+    const pass = !!th.pass;
+    const value = th.value;
+    const toJ = pass ? 1 - j : j;
+    events.push({
+      t,
+      j,
+      fromHand,
+      value,
+      cross: false,
+      hold: false,
+      slot: 0,
+      toJ,
+      toHand: null,
+      pass
+    });
+  }
+
+  function markMultiplex(pattern) {
+    if (!pattern.ok || pattern.kind === "sync") return pattern;
+    pattern.beats.forEach((beat) => {
+      if (beat.length > 1) beat.forEach((th) => { th.multiplex = true; });
+    });
+    return pattern;
+  }
+
+  function fingerprint(events, tau) {
+    return events
+      .filter((e) => e.t <= tau && tau < e.t + e.value - 1e-6)
+      .map((e) => [e.ball, e.j, e.fromHand, e.toHand, (tau - e.t).toFixed(3)].join(":"))
+      .sort()
+      .join("|");
+  }
+
+  root.loopBeats = loopBeats;
+  root.fingerprint = fingerprint;
+
+  function loopBeats(events, period) {
+    const base = fingerprint(events, 0.05);
+    if (!base) return period;
+    for (let k = 1; k <= 48; k++) {
+      const t = k * period;
+      if (fingerprint(events, t + 0.05) === base) return t;
+    }
+    return period * 4;
+  }
+
+  root.Notation = {
+    DWELL,
+    mod,
+    parsePattern(input) {
+      const p = parsePattern(input);
+      return markMultiplex(p);
+    },
+    schedule,
+    passingSchedule,
+    linkEvents,
+    fingerprint,
+    loopBeats
+  };
+})(typeof module !== "undefined" ? module.exports = {} : window);
+
+const BEAT_SEC = 0.23;
+const PALETTE = ["#ff5b5b", "#ffb020", "#3dd68c", "#5b9bd5", "#d29bff", "#ff7ab6", "#7ee0d0", "#ffe07a", "#ff8a4a"];
+const DWELL = Notation.DWELL;
+
+const PASS = {
+  four: {
+    name: "4-count  <3p 3 3 3|3p 3 3 3>",
+    note: "Six objects. Both jugglers pass on the right, then three selves. Straight passes.",
+    spec: {
+      a: [{ value: 3, pass: true }, { value: 3 }, { value: 3 }, { value: 3 }],
+      b: [{ value: 3, pass: true }, { value: 3 }, { value: 3 }, { value: 3 }],
+      stagger: 0
+    }
+  },
+  three: {
+    name: "3-count  <3p 3 3|3p 3 3>",
+    note: "Six objects. A pass, then two selves. Period 3, so the next pass leaves the other hand.",
+    spec: {
+      a: [{ value: 3, pass: true }, { value: 3 }, { value: 3 }],
+      b: [{ value: 3, pass: true }, { value: 3 }, { value: 3 }],
+      stagger: 0
+    }
+  },
+  float: {
+    name: "Staggered  <4.5 3 3|3 4.5 3>",
+    note: "Seven objects. B is half a beat later. Fractions are passes: A’s are crossing, B’s are straight.",
+    spec: {
+      a: [{ value: 4.5, pass: true }, { value: 3 }, { value: 3 }],
+      b: [{ value: 3 }, { value: 4.5, pass: true }, { value: 3 }],
+      stagger: 0.5
+    }
+  }
+};
+
+function mod(a, n) { return Notation.mod(a, n); }
+
+function prepSolo(input) {
+  const pattern = Notation.parsePattern(input);
+  if (!pattern.ok) return pattern;
+  const events = Notation.schedule(pattern, 36, -24);
+  const loop = Notation.loopBeats(events, pattern.period);
+  return { ok: true, pattern, events, loop, kind: pattern.kind, balls: pattern.balls };
+}
+
+function prepPass(key) {
+  const item = PASS[key];
+  const events = Notation.passingSchedule(item.spec, 28, -12);
+  const loop = Notation.loopBeats(events, item.spec.a.length);
+  return { ok: true, events, loop, kind: "pass", balls: new Set(events.map((e) => e.ball)).size, spec: item.spec, name: item.name, note: item.note };
+}
+
+function colorsOf(events) {
+  const ids = [...new Set(events.map((e) => e.ball))].sort((a, b) => a - b);
+  const map = new Map();
+  ids.forEach((id, i) => map.set(id, PALETTE[i % PALETTE.length]));
+  return map;
+}
+
+function resize(canvas) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const rect = canvas.getBoundingClientRect();
+  const w = Math.max(280, rect.width);
+  const h = canvas.dataset.h ? Number(canvas.dataset.h) : 280;
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  const g = canvas.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { g, w, h };
+}
+
+function handLayout(model, w, h, j, hand, time) {
+  const ground = h * 0.78;
+  if (model.kind === "pass") {
+    const span = w * 0.34;
+    const origin = j === 0 ? w * 0.06 : w * 0.60;
+    const inner = j === 0 ? origin + span * 0.78 : origin + span * 0.22;
+    const outer = j === 0 ? origin + span * 0.18 : origin + span * 0.82;
+    const x = hand === "R" ? inner : outer;
+    const y = ground - 8 + (hand === "L" ? 14 : 0);
+    return scoop(x, y, time, handPhase(model, j, hand), 2, model.style === "mills" ? 8 : 16);
+  }
+  const x0 = w * 0.22;
+  const span = w * 0.56;
+  let xr = 0.32;
+  let xl = 0.68;
+  let over = "none";
+  if (model.style === "mills") {
+    const beat = Math.floor(time);
+    const u = smooth(time - beat);
+    const A = MILLS[mod(beat, 6)];
+    const B = MILLS[mod(beat + 1, 6)];
+    xr = lerp(A.r, B.r, u);
+    xl = lerp(A.l, B.l, u);
+    over = u < 0.5 ? A.over : B.over;
+  }
+  let x = x0 + (hand === "R" ? xr : xl) * span;
+  let y = ground - (over === hand ? 22 : 6);
+  const interval = model.kind === "sync" ? 2 : 2;
+  const phase = model.kind === "sync" ? 0 : (hand === "R" ? 0 : 1);
+  return scoop(x, y, time, phase, interval, model.style === "mills" ? 10 : 22);
+}
+
+const MILLS = [
+  { name: "Ur", r: 0.30, l: 0.70, over: "none" },
+  { name: "Rl", r: 0.66, l: 0.36, over: "R" },
+  { name: "Rr", r: 0.74, l: 0.42, over: "R" },
+  { name: "Ul", r: 0.30, l: 0.70, over: "none" },
+  { name: "Lr", r: 0.36, l: 0.66, over: "L" },
+  { name: "Ll", r: 0.42, l: 0.74, over: "L" }
+];
+
+function handPhase(model, j, hand) {
+  if (model.kind === "pass") {
+    const stagger = j === 1 ? model.spec.stagger : 0;
+    return stagger + (hand === "R" ? 0 : 1);
+  }
+  if (model.kind === "sync") return 0;
+  return hand === "R" ? 0 : 1;
+}
+
+function scoop(x, y, time, phase, interval, dip) {
+  let p = mod(time - phase, interval) / interval;
+  const catchP = 1 - DWELL / interval;
+  x += Math.sin(p * Math.PI * 2) * 7;
+  if (p < catchP) y += Math.sin((p / catchP) * Math.PI) * dip;
+  else y += (1 - (p - catchP) / (1 - catchP)) * Math.min(10, dip * 0.45);
+  return { x, y };
+}
+
+function smooth(u) { return u * u * (3 - 2 * u); }
+function lerp(a, b, u) { return a + (b - a) * u; }
+
+function covering(events, time) {
+  return events.filter((e) => e.t <= time && time < e.t + e.value - 1e-4 && e.toHand);
+}
+
+function maxFlight(events, loop) {
+  let m = 0.8;
+  for (const e of events) {
+    if (e.t < -1 || e.t > loop + 1 || e.hold) continue;
+    m = Math.max(m, e.value - DWELL);
+  }
+  return m;
+}
+
+function ballXY(ev, time, model, w, h, maxTf) {
+  const catchT = ev.t + (ev.hold ? 0 : ev.value - DWELL);
+  if (!ev.hold && time < catchT && catchT > ev.t) {
+    const from = handLayout(model, w, h, ev.j, ev.fromHand, ev.t);
+    const to = handLayout(model, w, h, ev.toJ, ev.toHand, catchT);
+    const u = (time - ev.t) / (catchT - ev.t);
+    const Tf = catchT - ev.t;
+    const lift = (Tf * Tf) / (maxTf * maxTf) * (h * 0.58);
+    const fans = ev.slot === 0 ? -1 : 1;
+    const fan = (model.kind === "multiplex" ? fans * 16 : 0) * Math.sin(Math.PI * u);
+    return { x: lerp(from.x, to.x, u) + fan, y: lerp(from.y, to.y, u) - Math.sin(Math.PI * u) * lift, air: true, u, from, to, lift };
+  }
+  const held = handLayout(model, w, h, ev.toJ, ev.toHand, time);
+  return { x: held.x, y: held.y, air: false };
+}
+
+function drawStage(canvas, model, time) {
+  const { g, w, h } = resize(canvas);
+  g.clearRect(0, 0, w, h);
+  g.fillStyle = "#101010";
+  g.fillRect(0, 0, w, h);
+  const jugglers = model.kind === "pass" ? [0, 1] : [0];
+  for (const j of jugglers) {
+    const shoulder = j === 0
+      ? (model.kind === "pass" ? w * 0.22 : w * 0.5)
+      : w * 0.78;
+    const gy = h * 0.86;
+    g.strokeStyle = "#3a3a3a";
+    g.lineWidth = 2;
+    g.beginPath();
+    g.arc(shoulder, gy - 78, 11, 0, Math.PI * 2);
+    g.moveTo(shoulder, gy - 66);
+    g.lineTo(shoulder, gy - 28);
+    g.stroke();
+    g.fillStyle = "#666";
+    g.font = "12px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    g.textAlign = "center";
+    if (model.kind === "pass") g.fillText(j === 0 ? "A" : "B", shoulder, gy - 96);
+  }
+  g.strokeStyle = "#2a2a2a";
+  g.beginPath();
+  g.moveTo(16, h * 0.86);
+  g.lineTo(w - 16, h * 0.86);
+  g.stroke();
+
+  const loop = model.loop;
+  let tau = mod(time, loop);
+  const shown = covering(model.events, tau);
+  const maxTf = maxFlight(model.events, loop);
+  const colors = model.colors;
+
+  for (const j of jugglers) {
+    for (const hand of ["R", "L"]) {
+      const p = handLayout(model, w, h, j, hand, tau);
+      const shoulderX = model.kind === "pass"
+        ? (j === 0 ? w * 0.22 : w * 0.78)
+        : w * 0.5;
+      g.strokeStyle = "#555";
+      g.lineWidth = 3;
+      g.lineCap = "round";
+      g.beginPath();
+      g.moveTo(shoulderX, h * 0.86 - 52);
+      g.lineTo(p.x, p.y);
+      g.stroke();
+      g.fillStyle = hand === "R" ? "#1e2d40" : "#2a2116";
+      g.strokeStyle = hand === "R" ? "#5b9bd5" : "#f0a040";
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(p.x, p.y, 8, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    }
+  }
+
+  for (const ev of shown) {
+    const pos = ballXY(ev, tau, model, w, h, maxTf);
+    if (pos.air) {
+      g.strokeStyle = colors.get(ev.ball);
+      g.globalAlpha = 0.35;
+      g.lineWidth = 2;
+      g.beginPath();
+      const steps = 16;
+      for (let s = 0; s <= steps; s++) {
+        const tt = ev.t + ((ev.value - DWELL) * s) / steps;
+        const q = ballXY(ev, tt, model, w, h, maxTf);
+        if (s === 0) g.moveTo(q.x, q.y);
+        else g.lineTo(q.x, q.y);
+      }
+      g.stroke();
+      g.globalAlpha = 1;
+    }
+    g.fillStyle = colors.get(ev.ball) || "#fff";
+    g.beginPath();
+    g.arc(pos.x, pos.y, 9, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "rgba(255,255,255,0.55)";
+    g.beginPath();
+    g.arc(pos.x - 3, pos.y - 3, 3, 0, Math.PI * 2);
+    g.fill();
+  }
+
+  if (model.style === "mills") {
+    const st = MILLS[mod(Math.floor(tau), 6)];
+    g.fillStyle = "#888";
+    g.font = "13px SF Mono, ui-monospace, monospace";
+    g.textAlign = "left";
+    g.fillText(st.name, 12, 22);
+  }
+}
+
+const clocks = [];
+let raf = 0;
+function anyLive() {
+  return clocks.some((c) => c.playing && c.stages.some((s) => s.visible));
+}
+function frame(ts) {
+  raf = requestAnimationFrame(frame);
+  let live = false;
+  for (const c of clocks) {
+    const on = c.playing && c.stages.some((s) => s.visible);
+    if (!on) continue;
+    live = true;
+    if (!c.last) c.last = ts;
+    const dt = Math.min(0.05, (ts - c.last) / 1000);
+    c.last = ts;
+    if (c.draw) c.draw(dt);
+    else {
+      c.beat += (dt * c.speed) / BEAT_SEC;
+      for (const s of c.stages) if (s.visible && s.model) drawStage(s.canvas, s.model(), c.beat);
+    }
+  }
+  if (!live) { cancelAnimationFrame(raf); raf = 0; }
+}
+function poke() { if (!raf && anyLive()) raf = requestAnimationFrame(frame); }
+
+function mountClock(stages, controls) {
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const clock = { beat: 0.85, speed: 1, playing: !reduced, last: 0, stages };
+  clocks.push(clock);
+  const btn = controls.querySelector("[data-play]");
+  const slider = controls.querySelector("[data-speed]");
+  const speedLabel = controls.querySelector("[data-speed-label]");
+  function syncBtn() { btn.textContent = clock.playing ? "Pause" : "Play"; btn.setAttribute("aria-pressed", clock.playing ? "true" : "false"); }
+  btn.addEventListener("click", () => {
+    clock.playing = !clock.playing;
+    clock.last = 0;
+    syncBtn();
+    poke();
+  });
+  slider.addEventListener("input", () => {
+    clock.speed = Number(slider.value);
+    speedLabel.textContent = clock.speed.toFixed(2) + "×";
+  });
+  syncBtn();
+  const io = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      const stage = stages.find((s) => s.canvas === entry.target);
+      if (!stage) continue;
+      stage.visible = entry.isIntersecting;
+      if (stage.visible && clock.playing) poke();
+    }
+  }, { threshold: 0.08 });
+  for (const s of stages) io.observe(s.canvas);
+  if (clock.playing) poke();
+  return clock;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+}
+
+function describe(pattern) {
+  if (!pattern.ok) return "<strong>Invalid.</strong> " + escapeHtml(pattern.error);
+  const kind = pattern.kind === "sync" ? "Synchronous" : pattern.kind === "multiplex" ? "Multiplex" : "Vanilla";
+  let math = kind + ". ";
+  if (pattern.kind !== "sync" && pattern.residues) {
+    const adds = pattern.beats.map((b, i) => b[0].value + "+" + i);
+    math += "Check (" + adds.join(", ") + ") mod " + pattern.period + " = " + pattern.residues.join(", ") + ". ";
+    math += "Those remainders are all different. ";
+  } else if (pattern.kind === "multiplex") {
+    math += "Landings per beat: " + pattern.landCount.join(", ") + ". Throws per beat: " + pattern.throwCount.join(", ") + ". ";
+  } else if (pattern.kind === "sync") {
+    math += "Even throws only, and each hand’s landings match its throws on the beat grid (a silent beat follows every pair). ";
+  }
+  math += "<strong>Valid.</strong> " + pattern.balls + (pattern.balls === 1 ? " ball." : " balls.");
+  return math;
+}
+
+function ladderSVG(model, title) {
+  const shown = Math.max(2, Math.min(9, Math.round(model.loop)));
+  const events = model.events.filter((e) => e.t >= -0.01 && e.t < shown - 0.01 && e.toHand);
+  const hands = [];
+  const seen = new Set();
+  for (const e of events) {
+    const key = e.j + e.fromHand;
+    if (!seen.has(key)) { seen.add(key); hands.push({ j: e.j, h: e.fromHand }); }
+  }
+  hands.sort((a, b) => a.j - b.j || (a.h === "R" ? -1 : 1));
+  const beats = shown;
+  const left = 56, top = 26, col = 34, row = 42;
+  const width = left + beats * col + 20;
+  const height = top + hands.length * row + 28;
+  const colors = model.colors;
+  const xOf = (t) => left + t * col;
+  const yOf = (j, h) => {
+    const i = hands.findIndex((item) => item.j === j && item.h === h);
+    return top + i * row + 16;
+  };
+  let svg = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(title)}">`;
+  svg += `<rect width="${width}" height="${height}" fill="#111"/>`;
+  hands.forEach((hand) => {
+    const y = yOf(hand.j, hand.h);
+    svg += `<line x1="${left}" y1="${y}" x2="${xOf(beats)}" y2="${y}" stroke="#2a2a2a"/>`;
+    const label = (model.kind === "pass" ? (hand.j === 0 ? "A" : "B") : "") + hand.h;
+    svg += `<text x="8" y="${y + 4}" fill="#888" font-size="11" font-family="SF Mono, ui-monospace, monospace">${label}</text>`;
+  });
+  for (let b = 0; b <= beats; b++) {
+    svg += `<text x="${xOf(b)}" y="${height - 8}" fill="#555" font-size="10" text-anchor="middle" font-family="SF Mono, ui-monospace, monospace">${b}</text>`;
+  }
+  for (const e of events) {
+    const y1 = yOf(e.j, e.fromHand);
+    const catchT = e.hold ? e.t : e.t + e.value - DWELL;
+    const y2 = yOf(e.toJ, e.toHand);
+    const color = colors.get(e.ball) || "#fff";
+    if (!e.hold) {
+      const x1 = xOf(e.t), x2 = xOf(catchT);
+      const lift = 10 + Math.min(46, (e.value - DWELL) * 8);
+      svg += `<path d="M ${x1} ${y1} Q ${(x1 + x2) / 2} ${Math.min(y1, y2) - lift} ${x2} ${y2}" fill="none" stroke="${color}" stroke-width="2"/>`;
+      svg += `<line x1="${x2}" y1="${y2}" x2="${xOf(e.t + e.value)}" y2="${y2}" stroke="${color}" stroke-width="3" stroke-linecap="round"/>`;
+    } else {
+      svg += `<line x1="${xOf(e.t)}" y1="${y1}" x2="${xOf(e.t + e.value)}" y2="${y1}" stroke="${color}" stroke-width="4" stroke-linecap="round"/>`;
+    }
+    svg += `<text x="${xOf(e.t)}" y="${y1 - 8}" fill="${color}" font-size="10" text-anchor="middle" font-family="SF Mono, ui-monospace, monospace">${e.pass ? e.value + "p" : e.value}${e.cross && model.kind === "sync" ? "x" : ""}</text>`;
+  }
+  svg += "</svg>";
+  return svg;
+}
+
+function causalSVG(spec) {
+  const rows = spec.rows;
+  const beats = spec.beats;
+  const left = 52, top = 46, col = 46, row = 34;
+  const width = left + beats * col + 16;
+  const height = top + rows.length * row + 24;
+  const xOf = (t) => left + t * col;
+  const yOf = (id) => top + rows.findIndex((r) => r.id === id) * row + 14;
+  let svg = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(spec.label)}">`;
+  svg += `<rect width="${width}" height="${height}" fill="#111"/>`;
+  rows.forEach((r) => {
+    const y = yOf(r.id);
+    svg += `<text x="6" y="${y + 4}" fill="#888" font-size="11" font-family="SF Mono, ui-monospace, monospace">${r.label}</text>`;
+    for (let b = 0; b < beats; b++) {
+      svg += `<circle cx="${xOf(b)}" cy="${y}" r="3" fill="#5b9bd5"/>`;
+    }
+  });
+  const mid = "mk" + Math.round(Math.random() * 1e9);
+  for (const a of spec.arrows) {
+    const x1 = xOf(a.from), y1 = yOf(a.fromRow);
+    const x2 = xOf(a.to), y2 = yOf(a.toRow);
+    const back = a.to < a.from;
+    const c = back ? "#e74c3c" : "#8ec8ef";
+    const peak = back ? height - 12 : 12;
+    svg += `<path d="M ${x1} ${y1} C ${x1} ${peak}, ${x2} ${peak}, ${x2} ${y2}" fill="none" stroke="${c}" stroke-width="1.6" marker-end="url(#${mid})"/>`;
+  }
+  svg += `<defs><marker id="${mid}" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#8ec8ef"/></marker></defs>`;
+  svg += "</svg>";
+  return svg;
+}
+
+function soloCausal(throws, beats, label) {
+  const arrows = [];
+  for (let t = 0; t < beats; t++) {
+    const v = throws[t % throws.length];
+    arrows.push({ from: t, to: t + (v - 2), fromRow: t % 2 ? "L" : "R", toRow: mod(t + (v - 2), 2) ? "L" : "R" });
+  }
+  return { label, beats, rows: [{ id: "R", label: "R" }, { id: "L", label: "L" }], arrows };
+}
+
+function passCausal() {
+  const throws = [{ pass: true }, {}, {}];
+  const arrows = [];
+  const beats = 9;
+  for (let t = 0; t < beats; t++) {
+    const pass = !!throws[t % 3].pass;
+    const span = 1;
+    for (const j of [0, 1]) {
+      const toJ = pass ? 1 - j : j;
+      const fromRow = (j === 0 ? "A" : "B") + (t % 2 ? "L" : "R");
+      const toRow = (toJ === 0 ? "A" : "B") + ((t + span) % 2 ? "L" : "R");
+      arrows.push({ from: t, to: t + span, fromRow, toRow });
+    }
+  }
+  return {
+    label: "Causal diagram of 6-object 3-count",
+    beats,
+    rows: [
+      { id: "AR", label: "A R" }, { id: "AL", label: "A L" },
+      { id: "BR", label: "B R" }, { id: "BL", label: "B L" }
+    ],
+    arrows
+  };
+}
+
+const BURKE = {
+  delay: 1.3714,
+  events: [
+    { x: 1.2854, y: 11.6921, z: 0, t: 0.0919, hand: "left", kind: "throw", path: 1 },
+    { x: -0.0837, y: 77.4015, z: 0, t: 0.1505, hand: "right", kind: "holding", path: 2 },
+    { x: -18.5196, y: 18.3529, z: 0, t: 0.2143, hand: "left", kind: "catch", path: 3 },
+    { x: 33.9434, y: 51.0847, z: 0, t: 0.3763, hand: "right", kind: "holding", path: 2 },
+    { x: -20, y: 0, z: 0, t: 0.4027, hand: "left", kind: "throw", path: 3 },
+    { x: 16.9726, y: 44.0451, z: 0, t: 0.5586, hand: "left", kind: "catch", path: 1 }
+  ]
+};
+
+function expandBurke(cycles) {
+  const out = [];
+  const swap = (p) => (p === 1 ? 2 : p === 2 ? 1 : p);
+  for (let loop = -1; loop < cycles; loop++) {
+    for (const e of BURKE.events) {
+      out.push({ ...e, t: e.t + loop * BURKE.delay });
+      out.push({
+        ...e,
+        t: e.t + loop * BURKE.delay + BURKE.delay / 2,
+        x: -e.x,
+        hand: e.hand === "left" ? "right" : "left",
+        path: swap(e.path)
+      });
+    }
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+
+function burkeSegments(events) {
+  const byPath = new Map();
+  for (const e of events) {
+    if (!byPath.has(e.path)) byPath.set(e.path, []);
+    byPath.get(e.path).push(e);
+  }
+  const segs = [];
+  for (const [path, list] of byPath) {
+    for (let i = 0; i < list.length - 1; i++) {
+      const a = list[i];
+      const b = list[i + 1];
+      if (a.kind === "throw" && b.kind === "catch") segs.push({ path, type: "flight", a, b });
+      else if (a.kind !== "throw") segs.push({ path, type: "hold", a, b });
+    }
+  }
+  return segs;
+}
+
+const burkeEvents = expandBurke(5);
+const burkeSegs = burkeSegments(burkeEvents);
+const BURKE_LOOP = BURKE.delay * 2;
+
+function handBurke(hand, time) {
+  const list = burkeEvents.filter((e) => e.hand === hand).sort((a, b) => a.t - b.t);
+  if (!list.length) return { x: 0, y: 0, z: 0 };
+  let prev = list[0], next = list[list.length - 1];
+  for (const e of list) {
+    if (e.t <= time) prev = e;
+    if (e.t >= time) { next = e; break; }
+  }
+  if (next.t === prev.t) return { x: prev.x, y: prev.y, z: prev.z };
+  const u = (time - prev.t) / (next.t - prev.t);
+  return { x: lerp(prev.x, next.x, u), y: lerp(prev.y, next.y, u), z: lerp(prev.z, next.z, u) };
+}
+
+function drawBurke(canvas, time) {
+  const { g, w, h } = resize(canvas);
+  g.clearRect(0, 0, w, h);
+  g.fillStyle = "#101010";
+  g.fillRect(0, 0, w, h);
+  const tau = mod(time, BURKE_LOOP);
+  const scale = Math.min(w, h) * 0.012;
+  const cx = w * 0.5;
+  const ground = h * 0.78;
+  function project(x, z) { return { x: cx + x * scale, y: ground - z * scale }; }
+  for (const hand of ["left", "right"]) {
+    const p = handBurke(hand, tau);
+    const q = project(p.x, p.z);
+    g.strokeStyle = hand === "right" ? "#5b9bd5" : "#f0a040";
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(cx, ground - 36);
+    g.lineTo(q.x, q.y);
+    g.stroke();
+    g.fillStyle = hand === "right" ? "#1e2d40" : "#2a2116";
+    g.beginPath();
+    g.arc(q.x, q.y, 8, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+  }
+  const G = 980;
+  for (const seg of burkeSegs) {
+    const color = PALETTE[(seg.path - 1) % PALETTE.length];
+    if (seg.type === "flight" && tau >= seg.a.t && tau <= seg.b.t) {
+      const dt = seg.b.t - seg.a.t;
+      const vz = dt === 0 ? 0 : (seg.b.z - seg.a.z) / dt + 0.5 * G * dt;
+      const u = (tau - seg.a.t) / dt;
+      const x = lerp(seg.a.x, seg.b.x, u);
+      const z = seg.a.z + vz * (tau - seg.a.t) - 0.5 * G * (tau - seg.a.t) * (tau - seg.a.t);
+      g.strokeStyle = color;
+      g.globalAlpha = 0.35;
+      g.beginPath();
+      for (let s = 0; s <= 18; s++) {
+        const tt = (dt * s) / 18;
+        const uu = s / 18;
+        const xx = lerp(seg.a.x, seg.b.x, uu);
+        const zz = seg.a.z + vz * tt - 0.5 * G * tt * tt;
+        const q = project(xx, zz);
+        if (s === 0) g.moveTo(q.x, q.y); else g.lineTo(q.x, q.y);
+      }
+      g.stroke();
+      g.globalAlpha = 1;
+      const q = project(x, z);
+      g.fillStyle = color;
+      g.beginPath();
+      g.arc(q.x, q.y, 8, 0, Math.PI * 2);
+      g.fill();
+    } else if (seg.type === "hold" && tau >= seg.a.t && tau <= seg.b.t) {
+      const p = handBurke(seg.a.hand, tau);
+      const q = project(p.x, p.z);
+      g.fillStyle = color;
+      g.beginPath();
+      g.arc(q.x, q.y, 8, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+}
+
+function setText(id, html) { document.getElementById(id).innerHTML = html; }
+
+function showSolo(input, canvas, meta, ladderHost) {
+  const model = prepSolo(input);
+  if (!model.ok) {
+    meta.innerHTML = "<strong>Invalid.</strong> " + escapeHtml(model.error);
+    return null;
+  }
+  model.colors = colorsOf(model.events);
+  model.style = "plain";
+  meta.innerHTML = describe(model.pattern);
+  if (ladderHost) ladderHost.innerHTML = ladderSVG(model, "Ladder diagram of " + input);
+  canvas._model = model;
+  return model;
+}
+
+function init() {
+  const input = document.getElementById("swap-input");
+  const meta = document.getElementById("swap-status");
+  const canvas = document.getElementById("stage-vanilla");
+  const ladderHost = document.getElementById("ladder-live");
+  const presets = document.getElementById("swap-presets");
+  for (const name of ["3", "441", "51", "531", "97531", "423"]) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = name;
+    b.addEventListener("click", () => { input.value = name; input.dispatchEvent(new Event("input")); });
+    presets.appendChild(b);
+  }
+  let vanilla = null;
+  function refresh() {
+    vanilla = showSolo(input.value, canvas, meta, ladderHost);
+    const clock = canvas._clock;
+    if (clock) { clock.beat = 0.7; clock.last = 0; }
+  }
+  input.addEventListener("input", refresh);
+  input.value = "531";
+  refresh();
+  canvas._clock = mountClock([
+    { canvas, visible: false, model: () => canvas._model }
+  ], document.getElementById("vanilla-controls"));
+
+  const syncCanvas = document.getElementById("stage-sync");
+  const syncMeta = document.getElementById("sync-status");
+  let syncModel = prepSolo("(4,2x)*");
+  syncModel.colors = colorsOf(syncModel.events);
+  syncModel.style = "plain";
+  syncCanvas._model = syncModel;
+  syncMeta.innerHTML = describe(syncModel.pattern);
+  document.getElementById("sync-presets").addEventListener("click", (ev) => {
+    const btn = ev.target.closest("button");
+    if (!btn) return;
+    syncModel = prepSolo(btn.dataset.pattern);
+    syncModel.colors = colorsOf(syncModel.events);
+    syncModel.style = "plain";
+    syncCanvas._model = syncModel;
+    syncMeta.innerHTML = describe(syncModel.pattern);
+  });
+  mountClock([{ canvas: syncCanvas, visible: false, model: () => syncCanvas._model }], document.getElementById("sync-controls"));
+
+  const multiCanvas = document.getElementById("stage-multi");
+  const multiMeta = document.getElementById("multi-status");
+  let multiModel = prepSolo("24[54]");
+  multiModel.colors = colorsOf(multiModel.events);
+  multiModel.style = "plain";
+  multiCanvas._model = multiModel;
+  multiMeta.innerHTML = describe(multiModel.pattern);
+  document.getElementById("multi-presets").addEventListener("click", (ev) => {
+    const btn = ev.target.closest("button");
+    if (!btn) return;
+    multiModel = prepSolo(btn.dataset.pattern);
+    multiModel.colors = colorsOf(multiModel.events);
+    multiModel.style = "plain";
+    multiCanvas._model = multiModel;
+    multiMeta.innerHTML = describe(multiModel.pattern);
+  });
+  mountClock([{ canvas: multiCanvas, visible: false, model: () => multiCanvas._model }], document.getElementById("multi-controls"));
+
+  const passCanvas = document.getElementById("stage-pass");
+  const passMeta = document.getElementById("pass-status");
+  let passModel = prepPass("four");
+  passModel.colors = colorsOf(passModel.events);
+  passModel.style = "plain";
+  passCanvas._model = passModel;
+  passMeta.innerHTML = `<strong>${escapeHtml(passModel.name)}</strong> ${passModel.balls} balls. ${escapeHtml(passModel.note)}`;
+  document.getElementById("pass-presets").addEventListener("click", (ev) => {
+    const btn = ev.target.closest("button");
+    if (!btn) return;
+    passModel = prepPass(btn.dataset.pass);
+    passModel.colors = colorsOf(passModel.events);
+    passModel.style = "plain";
+    passCanvas._model = passModel;
+    passMeta.innerHTML = `<strong>${escapeHtml(passModel.name)}</strong> ${passModel.balls} balls. ${escapeHtml(passModel.note)}`;
+  });
+  mountClock([{ canvas: passCanvas, visible: false, model: () => passCanvas._model }], document.getElementById("pass-controls"));
+
+  const cascade = document.getElementById("stage-cascade");
+  const mills = document.getElementById("stage-mills");
+  const base = prepSolo("3");
+  base.colors = colorsOf(base.events);
+  cascade._model = { ...base, style: "plain" };
+  mills._model = { ...base, style: "mills" };
+  const compare = mountClock([
+    { canvas: cascade, visible: false, model: () => cascade._model },
+    { canvas: mills, visible: false, model: () => mills._model }
+  ], document.getElementById("mills-controls"));
+  compare.beat = 0.4;
+
+  const jml = document.getElementById("stage-jml");
+  const jmlClock = { beat: 0.15, speed: 1, playing: !window.matchMedia("(prefers-reduced-motion: reduce)").matches, last: 0, stages: [{ canvas: jml, visible: false }] };
+  clocks.push(jmlClock);
+  const jmlBtn = document.querySelector("#jml-controls [data-play]");
+  const jmlSlider = document.querySelector("#jml-controls [data-speed]");
+  const jmlLabel = document.querySelector("#jml-controls [data-speed-label]");
+  function syncJml() { jmlBtn.textContent = jmlClock.playing ? "Pause" : "Play"; }
+  jmlBtn.addEventListener("click", () => { jmlClock.playing = !jmlClock.playing; jmlClock.last = 0; syncJml(); poke(); });
+  jmlSlider.addEventListener("input", () => { jmlClock.speed = Number(jmlSlider.value); jmlLabel.textContent = jmlClock.speed.toFixed(2) + "×"; });
+  syncJml();
+  const oldFrame = frame;
+  // JML uses seconds, not beats. Advance inside the shared frame by patching draw.
+  jmlClock.draw = (dt) => { jmlClock.seconds = (jmlClock.seconds || 0) + dt * jmlClock.speed; drawBurke(jml, jmlClock.seconds); };
+  const io = new IntersectionObserver((entries) => {
+    jmlClock.stages[0].visible = entries[0].isIntersecting;
+    if (jmlClock.playing && entries[0].isIntersecting) poke();
+  }, { threshold: 0.08 });
+  io.observe(jml);
+
+  document.getElementById("ladder-3").innerHTML = ladderSVG(Object.assign(prepSolo("3"), { colors: colorsOf(prepSolo("3").events), kind: "vanilla" }), "Ladder diagram of 3");
+  const m441 = prepSolo("441"); m441.colors = colorsOf(m441.events);
+  document.getElementById("ladder-441").innerHTML = ladderSVG(m441, "Ladder diagram of 441");
+  const mPass = prepPass("four"); mPass.colors = colorsOf(mPass.events);
+  document.getElementById("ladder-pass").innerHTML = ladderSVG(mPass, "Ladder diagram of 4-count");
+  document.getElementById("causal-3").innerHTML = causalSVG(soloCausal([3], 8, "Causal diagram of the cascade"));
+  document.getElementById("causal-441").innerHTML = causalSVG(soloCausal([4, 4, 1], 8, "Causal diagram of 441"));
+  document.getElementById("causal-pass").innerHTML = causalSVG(passCausal());
+}
+
+init();
+
+</script>
+
+</body>
+</html>
