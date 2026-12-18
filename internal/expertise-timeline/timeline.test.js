@@ -429,20 +429,31 @@ test('DAQRI is on the compute lane for the employer window, and visible story te
   assert.match(forzaRevision.label, /does not claim the Forza system used AI/);
   assert.match(forzaRevision.label, /Compute-lane copy is unchanged/);
   assert.doesNotMatch(forzaRevision.label, api.YEAR_RE);
-  const revision = data.revisions[data.revisions.length - 1];
-  assert.equal(data.revisions.length, 16);
-  assert.equal(revision.whenLabel, '15 December 2026');
+  const revision = data.revisions.find(r => r.whenLabel === '15 December 2026');
+  assert.ok(revision);
+  assert.equal(data.revisions.length, 17);
   assert.match(revision.label, /agentic authoring card is no longer a hoped-for pipeline/);
   assert.match(revision.label, /no-code spatial rendering system that AI assistants author through MCP/);
   assert.match(revision.label, /stays off the axis until a start month is known/);
   assert.match(revision.label, /separate thread from the fan-question agent/);
   assert.doesNotMatch(revision.label, /Quintar/);
   assert.doesNotMatch(revision.label, api.YEAR_RE);
+  const axisRevision = data.revisions[data.revisions.length - 1];
+  assert.equal(axisRevision.whenLabel, '18 December 2026');
+  assert.match(axisRevision.label, /moves onto the axis for the approved window/);
+  assert.match(axisRevision.label, /deterministic layer validates, guides, and enforces guard-rails/);
+  assert.match(axisRevision.label, /readable spatial notation and a cross-platform player/);
+  assert.match(axisRevision.label, /no shipped claim/);
+  assert.match(axisRevision.label, /separate thread from the fan-question agent until he confirms/);
+  assert.match(axisRevision.label, /asks only about that split/);
+  assert.doesNotMatch(axisRevision.label, /Quintar|Zebra|\bSnap\b|SPECS/);
+  assert.doesNotMatch(axisRevision.label, api.YEAR_RE);
   assert.equal(data.revisions.filter(r => r.whenLabel === '27 November 2026').length, 1);
   assert.equal(data.revisions.filter(r => r.whenLabel === '4 December 2026').length, 1);
   assert.equal(data.revisions.filter(r => r.whenLabel === '8 December 2026').length, 1);
   assert.equal(data.revisions.filter(r => r.whenLabel === '11 December 2026').length, 1);
   assert.equal(data.revisions.filter(r => r.whenLabel === '15 December 2026').length, 1);
+  assert.equal(data.revisions.filter(r => r.whenLabel === '18 December 2026').length, 1);
 
   const state = api.initialState(data);
   state.showYears = true;
@@ -828,7 +839,9 @@ test('each block titles the work that belongs on its lane', () => {
   state.trackWidth = 1250;
   const bars = api.viewModel(data, state).lanes.flatMap(lane => lane.bars);
   const byId = Object.fromEntries(bars.map(bar => [bar.id, bar]));
-  assert.equal(bars.length, 3);
+  assert.equal(bars.length, 4);
+  assert.ok(byId['agentic-authoring']);
+  assert.equal(byId['agentic-authoring'].dashed, false);
   for (const id of ['quintar-renderer', 'quintar-share', 'quintar-agent']) {
     assert.ok(byId[id].showText, id);
     assert.doesNotMatch(byId[id].headline, nicknames);
@@ -876,43 +889,113 @@ test('each block titles the work that belongs on its lane', () => {
   assert.equal(shown.showText, true);
   assert.ok(shown.titleLines >= 1 && shown.subLines >= 1);
   assert.ok(shown.height > 52);
-  const offAxis = api.viewModel(data, state).undated.find(card => card.id === 'agentic-authoring');
   const agentic = data.milestones.find(m => m.id === 'agentic-authoring');
   const fan = data.milestones.find(m => m.id === 'quintar-agent');
-  assert.equal(agentic.placement, 'undated');
+  assert.equal(data.axis.now, '2026-12');
+  assert.equal(data.axis.end, '2026-12');
+  assert.equal(agentic.placement, 'axis');
+  assert.equal(agentic.start, '2026-10');
+  assert.equal(agentic.end, '2026-12');
+  assert.equal(agentic.current, false);
+  assert.equal(agentic.dateSource, 'richard');
+  assert.equal(agentic.employerId, '');
+  assert.equal(agentic.org, '');
   assert.equal(agentic.thread, 'agentic-authoring');
   assert.notEqual(agentic.thread, fan.thread);
+  assert.deepEqual(agentic.tracks, ['authoring']);
   assert.deepEqual(agentic.evidence, ['confirmed-by-richard']);
-  assert.equal(agentic.caveats[0], 'Current work, described in generic form. Start month not given, so it stays off the axis. Not a shipped claim.');
-  assert.deepEqual(agentic.sources, ["Richard's description of his current work, 12 December 2026"]);
-  assert.equal(agentic.laneCopy.authoring.title, 'No-code spatial rendering that AI assistants author through MCP');
-  assert.match(agentic.summary, /declarative content format/);
-  assert.match(agentic.summary, /Readable data and look layers/);
-  assert.match(agentic.summary, /conversational refinement/);
+  assert.equal(agentic.caveats[0], 'Current work, described in generic form. Not a shipped claim. The split from the fan-question bar stays tentative until Richard confirms.');
+  assert.doesNotMatch(agentic.caveats.join('\n'), /off the axis|start month/);
+  assert.deepEqual(agentic.sources, [
+    "Richard's description of his current work, 12 December 2026",
+    "Richard's approved generic summary, 18 December 2026, covering October–December 2026"
+  ]);
+  assert.equal(agentic.laneCopy.authoring.title, 'No-code spatial scenes, with the person and the agent holding intent');
+  assert.match(agentic.summary, /Agentic-first, no-code spatial authoring/);
+  assert.match(agentic.summary, /never makes a design decision on its own/);
+  assert.match(agentic.summary, /validates, answers, guides, captures data, and enforces guard-rails/);
+  assert.match(agentic.summary, /readable notation/);
+  assert.match(agentic.summary, /cross-platform player/);
+  assert.match(agentic.summary, /MCP is tuned so it stays effective across different levels of agents/);
+  assert.match(agentic.detail.join('\n'), /shared string table/);
+  assert.match(agentic.detail.join('\n'), /edited and refreshed as data/);
+  assert.match(agentic.detail.join('\n'), /loads unchanged across clients/);
+  assert.match(agentic.detail.join('\n'), /shared API, a reference application, and a lightweight runtime shell/);
+  assert.match(agentic.detail.join('\n'), /desktop, mobile, a mixed-reality headset, and AR glasses/);
+  assert.match(agentic.detail.join('\n'), /Time-series caching separates data arrival from the render clock/);
+  assert.match(agentic.detail.join('\n'), /Generic 3D overlay renderers and camera-pose alignment/);
   assert.match(agentic.detail.join('\n'), /covers authoring, not fan questions/);
   assert.match(agentic.detail.join('\n'), /That split is tentative/);
   assert.match(fan.detail.join('\n'), /That split is tentative/);
-  assert.doesNotMatch([agentic.title, agentic.summary, agentic.detail.join('\n'), agentic.caveats.join('\n'), agentic.laneCopy.authoring.title, agentic.laneCopy.authoring.subtitle, agentic.org].join('\n'), /Quintar/);
-  assert.doesNotMatch([agentic.title, agentic.summary, agentic.detail.join('\n'), agentic.laneCopy.authoring.title, agentic.laneCopy.authoring.subtitle].join('\n'), api.YEAR_RE);
-  assert.match(offAxis.title, /No-code spatial rendering that AI assistants author through MCP/);
-  assert.doesNotMatch(offAxis.title, /Agentic authoring pipelines/);
+  assert.match(fan.detail.join('\n'), /spatial-authoring bar/);
+  const agenticStory = [
+    agentic.title,
+    agentic.summary,
+    agentic.detail.join('\n'),
+    agentic.caveats.join('\n'),
+    agentic.sources.join('\n'),
+    agentic.laneCopy.authoring.title,
+    agentic.laneCopy.authoring.subtitle,
+    agentic.org,
+    agentic.employerId
+  ].join('\n');
+  assert.doesNotMatch(agenticStory, /Quintar|Zebra|\bSnap\b|SPECS/);
+  assert.doesNotMatch([
+    agentic.title,
+    agentic.summary,
+    agentic.detail.join('\n'),
+    agentic.laneCopy.authoring.title,
+    agentic.laneCopy.authoring.subtitle
+  ].join('\n'), api.YEAR_RE);
+  assert.doesNotMatch([
+    agentic.title,
+    agentic.summary,
+    agentic.detail.join('\n'),
+    agentic.laneCopy.authoring.title,
+    agentic.laneCopy.authoring.subtitle
+  ].join('\n'), /\b(shipped|delivered|launch)\b/i);
+  assert.equal(api.formatSpan(agentic, true), 'October 2026 – December 2026');
+  const authoringBars = api.viewModel(data, state).lanes.find(lane => lane.id === 'authoring').bars;
+  const fanBar = authoringBars.find(bar => bar.id === 'quintar-agent');
+  const agenticBar = authoringBars.find(bar => bar.id === 'agentic-authoring');
+  assert.ok(fanBar && agenticBar);
+  assert.notEqual(fanBar.row, agenticBar.row);
+  assert.equal(fanBar.row === agenticBar.row &&
+    fanBar.left < agenticBar.left + agenticBar.width - 0.5 &&
+    agenticBar.left < fanBar.left + fanBar.width - 0.5, false);
+  assert.equal(api.viewModel(data, state).undated.some(card => card.id === 'agentic-authoring'), false);
+  assert.equal(agenticBar.headline, agentic.laneCopy.authoring.title);
+  assert.doesNotMatch(agenticBar.headline, /Agentic authoring pipelines/);
   const agenticQuestion = data.questions.find(q => q.id === 'q-agentic');
   assert.equal(agenticQuestion.priority, 11);
+  assert.equal(agenticQuestion.ask, 'Two different agent stories');
   assert.deepEqual(agenticQuestion.refs, ['quintar-agent', 'agentic-authoring']);
-  assert.equal(agenticQuestion.prompt, 'Your 12 December description of current work is a no-code spatial rendering system that AI assistants author through MCP. The draft treats it as separate from the fan-question agent. Is that right, and roughly when did the authoring work start, so the card can move onto the axis?');
-  assert.equal(agenticQuestion.datedNote, 'No start month yet. The card stays off the axis.');
-  assert.doesNotMatch(agenticQuestion.prompt + agenticQuestion.datedNote, /Quintar/);
+  assert.equal(agenticQuestion.prompt, 'The authoring system is agentic and no-code: the person and the agent hold intent, and a deterministic layer validates and guides without designing. The draft treats that system as a separate thread from the fan-question agent. Is that split right?');
+  assert.doesNotMatch(agenticQuestion.prompt, /when did the authoring work start|start month|onto the axis/);
+  assert.equal(agenticQuestion.datedNote, 'Approved window: October 2026 – December 2026. The bar is on the axis for that window.');
+  assert.doesNotMatch(agenticQuestion.prompt + agenticQuestion.datedNote, /Quintar|Zebra|\bSnap\b|SPECS/);
   assert.match(data.tracks.find(t => t.id === 'authoring').blurb, /Agentic authoring is confirmed current work/);
+  assert.match(data.tracks.find(t => t.id === 'authoring').blurb, /sits on the axis for the window Richard approved/);
+  assert.doesNotMatch(data.tracks.find(t => t.id === 'authoring').blurb, /stays off the axis/);
   assert.match(data.tracks.find(t => t.id === 'authoring').blurb, /Forza is the same project/);
   const agenticOn = api.initialState(data);
   agenticOn.selected = 'agentic-authoring';
   agenticOn.showYears = false;
-  const agenticHidden = api.viewModel(data, agenticOn).detail.join('\n');
+  const agenticHiddenModel = api.viewModel(data, agenticOn);
+  const agenticHidden = agenticHiddenModel.detail.join('\n');
   assert.doesNotMatch(agenticHidden, api.YEAR_RE);
   assert.match(agenticHidden, /Richard's description of his current work, 12 December/);
+  assert.match(agenticHidden, /Richard's approved generic summary, 18 December, covering October–December/);
   assert.match(agenticHidden, /Open question: Two different agent stories/);
+  assert.equal(agenticHiddenModel.chips.length, 1);
+  assert.equal(agenticHiddenModel.chips[0], 'Richard');
   agenticOn.showYears = true;
-  assert.match(api.viewModel(data, agenticOn).detail.join('\n'), /Richard's description of his current work, 12 December 2026/);
+  const agenticShown = api.viewModel(data, agenticOn).detail.join('\n');
+  assert.match(agenticShown, /Richard's description of his current work, 12 December 2026/);
+  assert.match(agenticShown, /Richard's approved generic summary, 18 December 2026, covering October–December 2026/);
+  assert.match(agenticShown, /October 2026 – December 2026/);
+  assert.match(api.popoutLines(data, agentic, true).join('\n'), /October 2026 – December 2026/);
+  assert.doesNotMatch(api.popoutLines(data, agentic, false).join('\n'), api.YEAR_RE);
 });
 
 test('each employer has a sourced mark or a plain name, never a made-up logo', () => {
@@ -921,6 +1004,11 @@ test('each employer has a sourced mark or a plain name, never a made-up logo', (
   assert.deepEqual(new Set(Object.keys(data.brands)), employers);
   for (const milestone of data.milestones) {
     if (milestone.placement !== 'axis') continue;
+    if (!milestone.employerId) {
+      assert.equal(milestone.id, 'agentic-authoring');
+      assert.equal(milestone.org, '');
+      continue;
+    }
     assert.ok(data.brands[milestone.employerId], milestone.id);
   }
   for (const [id, brand] of Object.entries(data.brands)) {
@@ -961,6 +1049,10 @@ test('each employer has a sourced mark or a plain name, never a made-up logo', (
   state.trackWidth = 1250;
   const bars = api.viewModel(data, state).lanes.flatMap(lane => lane.bars);
   for (const bar of bars) {
+    if (bar.id === 'agentic-authoring') {
+      assert.equal(bar.brand, null);
+      continue;
+    }
     assert.equal(bar.brand.label, 'Quintar');
     assert.match(bar.brand.logo, /quintar\.svg$/);
     assert.ok(bar.headline.length > bar.brand.label.length);
