@@ -1220,7 +1220,8 @@ test('the fifth lane traces world models from physical simulation to learned mod
   assert.match(forza.detail.join('\n'), /Generation tools built each track's acoustic model/);
   assert.match(forza.detail.join('\n'), /Audit and QA tools checked that model/);
   assert.match(forza.detail.join('\n'), /generate-then-verify loop/);
-  assert.match(forza.sources.join('\n'), /US 2006\/0075885/);
+  assert.match(forza.sources.join('\n'), /Published application for automatically generating world environmental reverberation/);
+  assert.doesNotMatch(forza.sources.join('\n'), /2006\/0075885/);
   assert.match(forza.summary, /This is not a learned neural model/);
   assert.doesNotMatch(forza.laneCopy.worldmodels.title, /neural/);
 
@@ -1316,7 +1317,9 @@ test('the fifth lane traces world models from physical simulation to learned mod
   assert.match(hiddenModel.connection, /Console audio, physics, and streaming/);
   assert.doesNotMatch(api.popoutLines(data, forza, false).join('\n'), api.YEAR_RE);
   assert.match(api.popoutLines(data, forza, true).join('\n'), /Microsoft/);
-  assert.match(api.popoutLines(data, forza, true).join('\n'), /US 2006\/0075885/);
+  assert.match(api.popoutLines(data, forza, true).join('\n'), /Published application for automatically generating world environmental reverberation/);
+  assert.doesNotMatch(api.popoutLines(data, forza, false).join('\n'), /75885|2006\/0075885/);
+  assert.match(toolQ.datedNote, /US 2006\/0075885/);
   assert.match(api.popoutLines(data, leap, true).join('\n'), /Magic Leap/);
   assert.match(api.popoutLines(data, niantic, true).join('\n'), /Niantic/);
   assert.doesNotMatch(api.popoutLines(data, spatial, true).join('\n'), /Quintar|Zebra|Snap SPECS|Tennis Rally/);
