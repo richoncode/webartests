@@ -403,7 +403,7 @@ test('DAQRI is on the compute lane for the employer window, and visible story te
   const hiddenQuestions = api.viewModel(data, yearsOff).questions.map(q => q.ask + '\n' + q.prompt).join('\n');
   assert.doesNotMatch(hiddenQuestions, api.YEAR_RE);
 
-  assert.equal(data.questions.length, 15);
+  assert.equal(data.questions.length, 19);
   assert.equal(data.questions.find(q => q.id === 'q-azure-outcome').prompt, 'Did the crash stop after the replication-and-reboot fix, and was that fix your design, your implementation, or the team\'s?');
   assert.equal(data.questions.find(q => q.id === 'q-xbox-atg').prompt, 'Your name is in the original Xbox dashboard\'s hidden team credits, but the portfolio dates your Xbox ATG and Forza work from January 2002. Did you join the Xbox team before the November 2001 launch, and what did you work on that got you into those credits?');
   assert.equal(data.questions.find(q => q.id === 'q-forza-ui-data').prompt, 'At Forza, what did the UI data describe (screen layout, navigation flow, bindings to live game data?), and did designers edit it in a dedicated tool or by hand?');
@@ -431,15 +431,15 @@ test('DAQRI is on the compute lane for the employer window, and visible story te
   assert.doesNotMatch(forzaRevision.label, api.YEAR_RE);
   const revision = data.revisions.find(r => r.whenLabel === '15 December 2026');
   assert.ok(revision);
-  assert.equal(data.revisions.length, 17);
+  assert.equal(data.revisions.length, 18);
   assert.match(revision.label, /agentic authoring card is no longer a hoped-for pipeline/);
   assert.match(revision.label, /no-code spatial rendering system that AI assistants author through MCP/);
   assert.match(revision.label, /stays off the axis until a start month is known/);
   assert.match(revision.label, /separate thread from the fan-question agent/);
   assert.doesNotMatch(revision.label, /Quintar/);
   assert.doesNotMatch(revision.label, api.YEAR_RE);
-  const axisRevision = data.revisions[data.revisions.length - 1];
-  assert.equal(axisRevision.whenLabel, '18 December 2026');
+  const axisRevision = data.revisions.find(r => r.whenLabel === '18 December 2026');
+  assert.ok(axisRevision);
   assert.match(axisRevision.label, /moves onto the axis for the approved window/);
   assert.match(axisRevision.label, /deterministic layer validates, guides, and enforces guard-rails/);
   assert.match(axisRevision.label, /readable spatial notation and a cross-platform player/);
@@ -454,6 +454,7 @@ test('DAQRI is on the compute lane for the employer window, and visible story te
   assert.equal(data.revisions.filter(r => r.whenLabel === '11 December 2026').length, 1);
   assert.equal(data.revisions.filter(r => r.whenLabel === '15 December 2026').length, 1);
   assert.equal(data.revisions.filter(r => r.whenLabel === '18 December 2026').length, 1);
+  assert.equal(data.revisions.filter(r => r.whenLabel === '19 December 2026').length, 1);
 
   const state = api.initialState(data);
   state.showYears = true;
@@ -488,7 +489,10 @@ test('DAQRI is on the compute lane for the employer window, and visible story te
   const shown = api.viewModel(data, selected);
   assert.ok(shown.chips.includes('Richard'));
   assert.ok(shown.chips.includes('Portfolio'));
-  assert.match(shown.connection, /Heterogeneous compute and Multimodal authoring/);
+  assert.match(shown.connection, /Same story: Industrial environments registered to a spatial map/);
+  assert.match(shown.detail.join('\n'), /Heterogeneous compute/);
+  assert.match(shown.detail.join('\n'), /Multimodal authoring/);
+  assert.match(shown.detail.join('\n'), /Industrial environments registered to a spatial map is the same story thread/);
   assert.match(shown.detail.join('\n'), /Richard's own account \(3 December 2026\)/);
   assert.match(api.popoutLines(data, daqri, true).join('\n'), /March 2015/);
   selected.showYears = false;
@@ -506,7 +510,7 @@ test('DAQRI is on the compute lane for the employer window, and visible story te
 });
 
 test('each lane has at least one milestone', () => {
-  assert.equal(data.tracks.length, 4);
+  assert.equal(data.tracks.length, 5);
   for (const track of data.tracks) {
     const n = data.milestones.filter(m => m.tracks.includes(track.id)).length;
     assert.ok(n >= 1, track.id + ' is empty');
@@ -839,8 +843,10 @@ test('each block titles the work that belongs on its lane', () => {
   state.trackWidth = 1250;
   const bars = api.viewModel(data, state).lanes.flatMap(lane => lane.bars);
   const byId = Object.fromEntries(bars.map(bar => [bar.id, bar]));
-  assert.equal(bars.length, 4);
+  assert.equal(bars.length, 6);
   assert.ok(byId['agentic-authoring']);
+  assert.ok(byId['spatial-world']);
+  assert.ok(byId['learned-worlds']);
   assert.equal(byId['agentic-authoring'].dashed, false);
   for (const id of ['quintar-renderer', 'quintar-share', 'quintar-agent']) {
     assert.ok(byId[id].showText, id);
@@ -1005,7 +1011,7 @@ test('each employer has a sourced mark or a plain name, never a made-up logo', (
   for (const milestone of data.milestones) {
     if (milestone.placement !== 'axis') continue;
     if (!milestone.employerId) {
-      assert.equal(milestone.id, 'agentic-authoring');
+      assert.ok(['agentic-authoring', 'spatial-world', 'learned-worlds'].includes(milestone.id), milestone.id);
       assert.equal(milestone.org, '');
       continue;
     }
@@ -1049,7 +1055,7 @@ test('each employer has a sourced mark or a plain name, never a made-up logo', (
   state.trackWidth = 1250;
   const bars = api.viewModel(data, state).lanes.flatMap(lane => lane.bars);
   for (const bar of bars) {
-    if (bar.id === 'agentic-authoring') {
+    if (bar.id === 'agentic-authoring' || bar.id === 'spatial-world' || bar.id === 'learned-worlds') {
       assert.equal(bar.brand, null);
       continue;
     }
@@ -1147,8 +1153,228 @@ test('the page is an unlisted internal draft and is not in the public catalog', 
     'https://github.com/richoncode/portfolio',
     'https://richoncode.github.io/portfolio/',
     'https://richoncode.github.io/portfolio/assets/archive/interaction-timeline.html',
-    'https://patents.google.com/patent/US6677962B1'
+    'https://patents.google.com/patent/US6677962B1',
+    'https://patents.google.com/patent/US7606375'
   ]) {
     assert.ok(labels.includes(url), url);
   }
+});
+
+test('the fifth lane traces world models from physical simulation to learned models', () => {
+  assert.equal(data.tracks.length, 5);
+  assert.equal(data.tracks[4].id, 'worldmodels');
+  assert.equal(data.tracks[4].name, 'World models & physical simulation');
+  assert.equal(data.tracks[4].short, 'Worlds');
+  assert.match(data.tracks[4].blurb, /deterministic acoustic world models/);
+  assert.match(data.tracks[4].blurb, /learned neural world models/);
+  assert.match(data.tracks[4].blurb, /Magic Leap and Niantic stay separate/);
+  assert.match(data.intro, /Five lanes/);
+  assert.match(data.keys, /1 to 5 lanes/);
+  assert.equal(data.timelineHeading, 'Five lanes');
+  assert.match(html, /data-track="worldmodels"/);
+  assert.match(html, /--lane-world-bg/);
+  assert.match(html, /key <= "5"/);
+  assert.match(html, /<html lang="en" data-theme="dark">/);
+  assert.match(html, /id="toggle-years" aria-pressed="false"/);
+  assert.match(html, /<meta name="robots" content="noindex, nofollow">/);
+
+  const ids = [
+    'hughes-world',
+    'forza-world',
+    'daqri-world',
+    'magic-leap-world',
+    'niantic-world',
+    'spatial-world',
+    'learned-worlds'
+  ];
+  for (const id of ids) {
+    const milestone = byId(id);
+    assert.ok(milestone, id);
+    assert.deepEqual(milestone.tracks, ['worldmodels']);
+    assert.equal(milestone.placement, 'axis');
+    assert.ok(milestone.laneCopy.worldmodels.title.length >= 24, id);
+    assert.doesNotMatch(milestone.laneCopy.worldmodels.title, /^(Sports|Viewing|Fan agent|Sessions|Frameworks|Fire world|Track acoustics|Factory map|Mapped space|World mesh|Declarative worlds|Learned models)$/);
+  }
+
+  const hughes = byId('hughes-world');
+  assert.equal(hughes.thread, 'hughes-3d');
+  assert.notEqual(hughes.thread, byId('hughes-videodisc').thread);
+  assert.equal(hughes.start, '1990-04');
+  assert.equal(hughes.end, '1991-03');
+  assert.equal(hughes.dateStatus, 'tentative');
+  assert.equal(hughes.employerId, 'hughes');
+  assert.match(hughes.laneCopy.worldmodels.title, /Interactive 3D fire and environment simulation/);
+  assert.match(hughes.summary, /spatial map over a three-dimensional fire scene/);
+
+  const forza = byId('forza-world');
+  assert.equal(forza.thread, 'forza');
+  assert.equal(forza.start, byId('forza').start);
+  assert.equal(forza.end, byId('forza').end);
+  assert.equal(forza.employerId, 'ms1');
+  assert.match(forza.summary, /deterministic acoustic world model/);
+  assert.match(forza.summary, /not a learned neural model/);
+  assert.match(forza.detail.join('\n'), /I3DL2 reverberation parameters from 3D game world mesh/);
+  assert.match(forza.detail.join('\n'), /physics-based simulation of car and engine sounds/);
+  assert.match(forza.detail.join('\n'), /US 7,606,375/);
+  assert.match(forza.detail.join('\n'), /Audio Anecdotes III/);
+  assert.match(forza.detail.join('\n'), /Generation tools built each track's acoustic model/);
+  assert.match(forza.detail.join('\n'), /Audit and QA tools checked that model/);
+  assert.match(forza.detail.join('\n'), /generate-then-verify loop/);
+  assert.match(forza.sources.join('\n'), /Published application for automatically generating world environmental reverberation/);
+  assert.doesNotMatch(forza.sources.join('\n'), /2006\/0075885/);
+  assert.match(forza.summary, /This is not a learned neural model/);
+  assert.doesNotMatch(forza.laneCopy.worldmodels.title, /neural/);
+
+  const daqri = byId('daqri-world');
+  assert.equal(daqri.thread, 'daqri');
+  assert.equal(daqri.start, '2015-03');
+  assert.equal(daqri.end, '2016-06');
+  assert.match(daqri.summary, /Live physical industrial environments and sensor feeds/);
+  assert.match(daqri.detail.join('\n'), /VPS spatial mapping/);
+  assert.match(daqri.caveats.join('\n'), /CAD registration is the requested reading/);
+
+  const leap = byId('magic-leap-world');
+  const niantic = byId('niantic-world');
+  assert.equal(leap.thread, 'magic-leap');
+  assert.equal(niantic.thread, 'niantic');
+  assert.notEqual(leap.thread, niantic.thread);
+  assert.notEqual(leap.org, niantic.org);
+  assert.notEqual(leap.laneCopy.worldmodels.title, niantic.laneCopy.worldmodels.title);
+  assert.match(leap.laneCopy.worldmodels.title, /mapped real-world spatial representation/);
+  assert.match(niantic.laneCopy.worldmodels.title, /meshing, mapping, and persistent shared localization/);
+  assert.match(leap.summary, /separate concept from the later planetary-scale kit/);
+  assert.match(niantic.summary, /separate concept from the earlier mapped-space work/);
+  assert.match(niantic.detail.join('\n'), /meshing, depth, and semantic segmentation/);
+  assert.match(data.revisions.map(r => r.label).join('\n'), /Magic Leap and Niantic stay separate/);
+
+  const spatial = byId('spatial-world');
+  assert.equal(spatial.thread, 'agentic-authoring');
+  assert.equal(spatial.start, '2026-10');
+  assert.equal(spatial.end, '2026-12');
+  assert.equal(spatial.employerId, '');
+  assert.equal(spatial.org, '');
+  assert.equal(spatial.dateSource, 'richard');
+  assert.match(spatial.summary, /Declarative spatial world representations rendered across AR, video, and 3D world models/);
+  assert.match(spatial.summary, /agentic authoring and a deterministic validation and guardrail layer/);
+  assert.match(spatial.detail.join('\n'), /never makes a design decision on its own/);
+  assert.match(spatial.caveats.join('\n'), /Not a shipped claim/);
+
+  const learned = byId('learned-worlds');
+  assert.equal(learned.thread, 'learned-worlds');
+  assert.equal(learned.dateStatus, 'tentative');
+  assert.equal(learned.employerId, '');
+  assert.match(learned.summary, /LeWorldModel|latent-space world-model reproductions/);
+  assert.match(learned.summary, /physics-to-audio fire and race demos/);
+  assert.match(learned.detail.join('\n'), /LeWorldModel baselines that plan in latent space/);
+  assert.match(learned.detail.join('\n'), /FireSim Audio/);
+  assert.match(learned.detail.join('\n'), /Spatial F1/);
+  assert.match(learned.caveats.join('\n'), /Not a shipped-product claim/);
+
+  const worldStory = ids.map(id => {
+    const m = byId(id);
+    return [m.title, m.summary, m.short, m.org, m.detail.join('\n'), m.caveats.join('\n'), m.sources.join('\n'), m.laneCopy.worldmodels.title, m.laneCopy.worldmodels.subtitle].join('\n');
+  }).join('\n');
+  assert.doesNotMatch(worldStory, /Quintar|Zebra|Snap SPECS|Tennis Rally/);
+  assert.doesNotMatch(html, /Tennis Rally|Snap SPECS|\bZebra\b/);
+  assert.doesNotMatch(data.intro + data.tracks[4].blurb, /25\+|since 1986/);
+
+  const toolQ = data.questions.find(q => q.id === 'q-forza-acoustic-tools');
+  const cadQ = data.questions.find(q => q.id === 'q-daqri-cad');
+  const meshQ = data.questions.find(q => q.id === 'q-magic-leap-mesh');
+  const dateQ = data.questions.find(q => q.id === 'q-learned-world-dates');
+  assert.equal(toolQ.priority, 16);
+  assert.equal(cadQ.priority, 17);
+  assert.equal(meshQ.priority, 18);
+  assert.equal(dateQ.priority, 19);
+  assert.deepEqual(toolQ.refs, ['forza-world', 'forza']);
+  assert.deepEqual(cadQ.refs, ['daqri-world', 'daqri']);
+  assert.ok(meshQ.refs.includes('magic-leap-world') && meshQ.refs.includes('niantic-world'));
+  assert.deepEqual(dateQ.refs, ['learned-worlds']);
+  assert.match(toolQ.prompt, /generation tools/);
+  assert.match(toolQ.prompt, /audit or QA tools/);
+  assert.match(cadQ.prompt, /customer CAD/);
+  assert.match(meshQ.prompt, /Keep that answer separate from the later kit/);
+  assert.doesNotMatch([toolQ, cadQ, meshQ, dateQ].map(q => q.prompt + q.ask).join('\n'), /Quintar|Zebra|Snap SPECS|Tennis Rally/);
+
+  const worldRevision = data.revisions.find(r => r.whenLabel === '19 December 2026');
+  assert.ok(worldRevision);
+  assert.match(worldRevision.label, /fifth lane/);
+  assert.match(worldRevision.label, /deterministic track acoustic world model/);
+  assert.match(worldRevision.label, /Magic Leap and Niantic stay separate/);
+  assert.doesNotMatch(worldRevision.label, /Quintar|Zebra|Snap SPECS|Tennis Rally/);
+  assert.doesNotMatch(worldRevision.label, api.YEAR_RE);
+
+  const hidden = api.initialState(data);
+  hidden.showYears = false;
+  hidden.selected = 'forza-world';
+  const hiddenModel = api.viewModel(data, hidden);
+  assert.equal(hiddenModel.lanes.length, 5);
+  assert.equal(hiddenModel.lanes[4].id, 'worldmodels');
+  assert.doesNotMatch(api.flatten(hiddenModel).join('\n'), api.YEAR_RE);
+  assert.doesNotMatch(hiddenModel.detail.join('\n'), api.YEAR_RE);
+  assert.match(hiddenModel.detail.join('\n'), /Open question: Forza acoustic generation and audit tools/);
+  assert.match(hiddenModel.connection, /Same story/);
+  assert.match(hiddenModel.connection, /Console audio, physics, and streaming/);
+  assert.doesNotMatch(api.popoutLines(data, forza, false).join('\n'), api.YEAR_RE);
+  assert.match(api.popoutLines(data, forza, true).join('\n'), /Microsoft/);
+  assert.match(api.popoutLines(data, forza, true).join('\n'), /Published application for automatically generating world environmental reverberation/);
+  assert.doesNotMatch(api.popoutLines(data, forza, false).join('\n'), /75885|2006\/0075885/);
+  assert.match(toolQ.datedNote, /US 2006\/0075885/);
+  assert.match(api.popoutLines(data, leap, true).join('\n'), /Magic Leap/);
+  assert.match(api.popoutLines(data, niantic, true).join('\n'), /Niantic/);
+  assert.doesNotMatch(api.popoutLines(data, spatial, true).join('\n'), /Quintar|Zebra|Snap SPECS|Tennis Rally/);
+  assert.doesNotMatch(api.popoutLines(data, learned, false).join('\n'), api.YEAR_RE);
+
+  const span = api.axisSpanMonths(data);
+  const axisEnd = 1986 * 12 + span;
+  const latest = api.initialState(data);
+  latest.showYears = true;
+  latest.viewStart = axisEnd - 48;
+  latest.visibleMonths = 48;
+  latest.trackWidth = 1250;
+  const latestBars = api.viewModel(data, latest).lanes.find(lane => lane.id === 'worldmodels').bars;
+  const spatialBar = latestBars.find(bar => bar.id === 'spatial-world');
+  const learnedBar = latestBars.find(bar => bar.id === 'learned-worlds');
+  assert.ok(spatialBar && learnedBar);
+  assert.equal(spatialBar.headline, spatial.laneCopy.worldmodels.title);
+  assert.equal(learnedBar.headline, learned.laneCopy.worldmodels.title);
+  assert.equal(learnedBar.dashed, true);
+  assert.equal(spatialBar.dashed, false);
+  assert.notEqual(spatialBar.row, learnedBar.row);
+  assert.equal(spatialBar.brand, null);
+  assert.equal(learnedBar.brand, null);
+
+  const mid = api.initialState(data);
+  mid.showYears = true;
+  mid.viewStart = 2017 * 12;
+  mid.visibleMonths = 72;
+  mid.trackWidth = 1800;
+  const midBars = api.viewModel(data, mid).lanes.find(lane => lane.id === 'worldmodels').bars;
+  const leapBar = midBars.find(bar => bar.id === 'magic-leap-world');
+  const nianticBar = midBars.find(bar => bar.id === 'niantic-world');
+  assert.ok(leapBar && nianticBar);
+  assert.equal(leapBar.brand.label, 'Magic Leap');
+  assert.equal(nianticBar.brand.label, 'Niantic');
+  function overlaps(a, b) {
+    return a.row === b.row && a.left < b.left + b.width - 0.5 && b.left < a.left + a.width - 0.5;
+  }
+  assert.equal(overlaps(leapBar, nianticBar), false);
+
+  const forzaView = api.initialState(data);
+  forzaView.showYears = true;
+  forzaView.viewStart = 2002 * 12;
+  forzaView.visibleMonths = 48;
+  forzaView.trackWidth = 1400;
+  const forzaBar = api.viewModel(data, forzaView).lanes.find(lane => lane.id === 'worldmodels').bars.find(bar => bar.id === 'forza-world');
+  assert.ok(forzaBar);
+  assert.equal(forzaBar.headline, forza.laneCopy.worldmodels.title);
+  assert.equal(forzaBar.brand.label, 'Microsoft');
+  assert.equal(forzaBar.dashed, false);
+
+  hidden.selected = 'magic-leap-world';
+  const related = api.viewModel(data, hidden);
+  assert.match(related.connection, /Same story/);
+  assert.match(related.connection, /Shared spatial sessions and companions|Spatial collaboration frameworks/);
+  hidden.selected = 'niantic-world';
+  assert.doesNotMatch(api.viewModel(data, hidden).connection, /Magic Leap/);
 });
