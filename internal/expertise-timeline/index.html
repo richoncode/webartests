@@ -143,7 +143,8 @@ section { margin-top: 28px; }
   border-radius: 14px;
 }
 .q, .narrative { padding: 12px 14px; margin: 10px 0; }
-#timeline { margin-top: 0; }
+#timeline { margin-top: 0; scroll-margin-top: 8px; }
+.board { scroll-margin-top: 168px; }
 #questions, .about { margin-top: 36px; }
 .ask { margin: 0 0 6px; font-weight: 700; color: var(--guess); }
 .q.is-answered .ask { color: var(--muted); }
@@ -163,6 +164,7 @@ button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent)
 button:focus-visible, .card-btn:focus-visible, a:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 #filters { display: flex; flex-wrap: wrap; gap: 8px; }
 .year-status { font-size: 0.92rem; }
+.zoom-cluster { display: inline-flex; gap: 8px; align-items: center; }
 .narratives { display: grid; gap: 10px; }
 @media (min-width: 800px) { .narratives { grid-template-columns: 1fr 1fr; } }
 .stage { display: block; margin-top: 4px; }
@@ -250,7 +252,7 @@ button:focus-visible, .card-btn:focus-visible, a:focus-visible { outline: 3px so
 .bar.is-nudged { box-shadow: inset 3px 0 0 var(--muted); }
 .bar.is-related { box-shadow: inset 0 0 0 3px var(--related); z-index: 2; }
 .bar strong {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4;
   flex: 1 1 auto; min-width: 0;
   font-size: 13px; line-height: 16px; font-weight: 750;
   white-space: normal; overflow: hidden;
@@ -284,13 +286,23 @@ button:focus-visible, .card-btn:focus-visible, a:focus-visible { outline: 3px so
 a { color: var(--accent); }
 ul { padding-left: 1.2rem; }
 li { margin: 6px 0; }
-@media (max-width: 640px) {
-  html[data-theme="dark"], html[data-theme="light"] { --label-w: 112px; }
-  .lane-head { padding: 0 8px; }
+@media (max-width: 799px) {
+  html[data-theme="dark"], html[data-theme="light"] { --label-w: 74px; }
+  .lane-head { padding: 0 6px; }
+  .lane-name { font-size: 0.68rem; line-height: 1.15; }
   h1 { font-size: 1.3rem; }
   .sheet { padding: 10px 12px 0; }
   .prose { padding-bottom: 56px; }
-  .lane-name { font-size: 0.75rem; }
+  .toolbar { gap: 6px; padding: 6px 0; }
+  .toolbar button { min-height: 40px; padding: 6px 10px; }
+  .zoom-cluster { gap: 6px; }
+  #scale-readout { font-size: 0.82rem; }
+  #year-status, #theme-status { display: none; }
+  #filters { width: 100%; }
+  #timeline h2 { margin-bottom: 4px; }
+  .board { scroll-margin-top: 188px; }
+  .bar { padding: 6px 8px; }
+  .bar strong { font-size: 13px; line-height: 16px; }
 }
 
 </style>
@@ -310,9 +322,11 @@ li { margin: 6px 0; }
     <button type="button" id="toggle-years" aria-pressed="false">Year numbers</button>
     <span class="year-status" id="year-status">Year numbers are hidden.</span>
     <span class="year-status" id="scale-readout" title="Zoom relative to the default 4 year view. Fit shows the whole span.">4 years · 1×</span>
-    <button type="button" id="fit">Fit</button>
-    <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
-    <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+    <span class="zoom-cluster">
+      <button type="button" id="fit">Fit</button>
+      <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+      <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+    </span>
     <button type="button" id="toggle-theme" aria-pressed="true" aria-label="Dark theme on. Switch to light.">Theme</button>
     <span class="year-status" id="theme-status">Dark theme.</span>
     <div id="filters"></div>
@@ -2838,6 +2852,10 @@ globalThis.StoryAPI = (function () {
   var SCALE_MIN = 0.2;
   var SCALE_MAX = 200;
   var MAX_LAYOUT_PX = 16000;
+  var DESKTOP_TRACK_PX = 900;
+  var MIN_BAR_MONTHS = 3;
+  var MIN_READABLE_BAR_PX = 188;
+  var MIN_PX_PER_MONTH = MIN_READABLE_BAR_PX / MIN_BAR_MONTHS;
 
   function axisSpanMonths(data) {
     return monthNum(data.axis.end, "end") - monthNum(data.axis.start, "start");
@@ -2855,7 +2873,7 @@ globalThis.StoryAPI = (function () {
   }
 
   var QUARTER_MIN_PX = 22;
-  var BAR_H = 68;
+  var BAR_H = 80;
   var BAR_GAP = 10;
   var LANE_PAD = 8;
   var YEAR_LABEL_PX = 34;
@@ -3002,6 +3020,13 @@ globalThis.StoryAPI = (function () {
 
   function visibleMonthsForScale(scale) {
     return WINDOW_MONTHS / scale;
+  }
+
+  function defaultScaleForTrack(trackWidth) {
+    if (!(trackWidth > 0) || trackWidth >= DESKTOP_TRACK_PX) return 1;
+    var pxPerMonth = trackWidth / WINDOW_MONTHS;
+    if (pxPerMonth >= MIN_PX_PER_MONTH) return 1;
+    return clampScale(MIN_PX_PER_MONTH / pxPerMonth);
   }
 
   function clampViewStart(viewStart, visibleMonths, axisStart, axisEnd) {
@@ -3258,8 +3283,8 @@ globalThis.StoryAPI = (function () {
 
   function barBox(width, title, subtitle, when, hasMark, hasBrand) {
     var box = { showText: false, titleLines: 0, subLines: 0, showWhen: false, showBrand: false, height: 22 };
-    var wideEnough = width >= 176;
-    if (hasBrand && wideEnough) box.showBrand = true;
+    var brandMin = 248;
+    if (hasBrand && width >= brandMin) box.showBrand = true;
     if (!(width >= 72)) {
       if (hasBrand && width >= 88) {
         box.showBrand = true;
@@ -3269,15 +3294,17 @@ globalThis.StoryAPI = (function () {
     }
     box.showText = true;
     var brandCol = box.showBrand ? 84 : 0;
-    var inner = Math.max(16, width - 20 - brandCol - (hasMark ? 54 : 0));
+    var inner = Math.max(16, width - 16 - brandCol - (hasMark ? 54 : 0));
     var per = Math.max(6, Math.floor(inner / 7.1));
     function lines(text, max) {
       if (!text || max < 1) return 0;
       return Math.max(1, Math.min(max, Math.ceil(text.length / per)));
     }
-    box.titleLines = lines(title, 1);
-    box.subLines = lines(subtitle, width < 170 ? 0 : 1);
-    box.showWhen = !!(when && width >= 130);
+    box.titleLines = lines(title, 4);
+    box.showWhen = !!(when && width >= 130 && box.titleLines <= 3);
+    box.subLines = (width >= 150 && box.titleLines <= 2) ? lines(subtitle, 1) : 0;
+    if (box.showWhen && box.titleLines >= 3) box.subLines = 0;
+    else if (!box.showWhen && box.titleLines === 3 && width >= 200) box.subLines = lines(subtitle, 1);
     box.height = BAR_H;
     return box;
   }
@@ -3849,7 +3876,11 @@ globalThis.StoryAPI = (function () {
       pop.textContent = "";
     }
 
+    function popoutAllowed() {
+      return root.defaultView.innerWidth >= 800 && !usingTouch;
+    }
     function showPop(id, anchor) {
+      if (!popoutAllowed()) { hidePop(); return; }
       var milestone = null;
       for (var i = 0; i < data.milestones.length; i++) {
         if (data.milestones[i].id === id) milestone = data.milestones[i];
@@ -3926,6 +3957,7 @@ globalThis.StoryAPI = (function () {
 
     function fit() {
       var bounds = timeBounds();
+      state.scaleLocked = true;
       state.fitted = true;
       state.viewStart = bounds.origin;
       state.scale = WINDOW_MONTHS / (bounds.limit - bounds.origin);
@@ -3933,6 +3965,7 @@ globalThis.StoryAPI = (function () {
     }
 
     function zoomAt(factor, clientX) {
+      state.scaleLocked = true;
       var scroller = root.getElementById("board-scroll");
       var rect = scroller.getBoundingClientRect();
       var view = viewportTrackWidth(scroller);
@@ -3953,6 +3986,7 @@ globalThis.StoryAPI = (function () {
     }
 
     function zoomToScale(nextScale, clientX) {
+      state.scaleLocked = true;
       var scroller = root.getElementById("board-scroll");
       var rect = scroller.getBoundingClientRect();
       var view = viewportTrackWidth(scroller);
@@ -3992,6 +4026,8 @@ globalThis.StoryAPI = (function () {
         return;
       }
       if (!anchored) {
+        var bootView = viewportTrackWidth(scroller);
+        if (!state.scaleLocked) state.scale = defaultScaleForTrack(bootView);
         if (typeof state.scale !== "number") state.scale = 1;
         if (!state.fitted) state.scale = clampScale(state.scale);
         var visible = currentVisible();
@@ -4009,6 +4045,9 @@ globalThis.StoryAPI = (function () {
         }
         if (scroller.clientWidth > 80) anchored = true;
       } else if (rightEdge != null) {
+        if (!state.scaleLocked && !state.fitted) {
+          state.scale = defaultScaleForTrack(viewportTrackWidth(scroller));
+        }
         state.viewStart = rightEdge - currentVisible();
       }
       paintView();
@@ -4063,10 +4102,19 @@ globalThis.StoryAPI = (function () {
       select(next.id, { focus: focus });
     }
 
+    var usingTouch = false;
+    root.addEventListener("touchstart", function () { usingTouch = true; }, { passive: true, capture: true });
+    root.addEventListener("mousedown", function () { usingTouch = false; }, true);
     root.body.addEventListener("click", function (event) {
       var bar = event.target.closest("[data-mid]");
-      if (bar) { select(bar.dataset.mid); showPop(bar.dataset.mid, bar); return; }
+      if (bar) {
+        select(bar.dataset.mid);
+        if (popoutAllowed()) showPop(bar.dataset.mid, bar);
+        else hidePop();
+        return;
+      }
       if (event.target.closest && event.target.closest("#popout")) return;
+      hidePop();
       var filter = event.target.closest("[data-track]");
       if (filter) {
         state.enabled[filter.dataset.track] = !state.enabled[filter.dataset.track];
@@ -4196,6 +4244,7 @@ globalThis.StoryAPI = (function () {
       if (state.popId === bar.dataset.mid) hidePop();
     });
     root.addEventListener("focusin", function (event) {
+      if (!popoutAllowed()) return;
       var bar = event.target.closest && event.target.closest(".bar, .card-btn");
       if (bar && bar.dataset.mid) showPop(bar.dataset.mid, bar);
     });
@@ -4225,12 +4274,14 @@ globalThis.StoryAPI = (function () {
     var hash = (root.location.hash || "").replace(/^#/, "");
     var found = /(?:^|&)m=([^&]+)/.exec(hash);
     if (found) state.selected = decodeURIComponent(found[1]);
-    state.scale = 1;
     state.fitted = false;
+    state.scaleLocked = false;
     var boot = timeBounds();
-    state.viewStart = boot.limit - WINDOW_MONTHS;
-    state.visibleMonths = WINDOW_MONTHS;
-    state.trackWidth = Math.max(200, root.defaultView.innerWidth - labelWidth() - 48);
+    var bootTrack = Math.max(160, root.defaultView.innerWidth - labelWidth() - 28);
+    state.scale = defaultScaleForTrack(bootTrack);
+    state.visibleMonths = WINDOW_MONTHS / state.scale;
+    state.viewStart = boot.limit - state.visibleMonths;
+    state.trackWidth = bootTrack;
     render();
     root.defaultView.addEventListener("resize", function () {
       if (state.fitted) fit();
@@ -4249,6 +4300,11 @@ globalThis.StoryAPI = (function () {
     formatSpan: formatSpan,
     isDashed: isDashed,
     WINDOW_MONTHS: WINDOW_MONTHS,
+    DESKTOP_TRACK_PX: DESKTOP_TRACK_PX,
+    MIN_READABLE_BAR_PX: MIN_READABLE_BAR_PX,
+    MIN_PX_PER_MONTH: MIN_PX_PER_MONTH,
+    defaultScaleForTrack: defaultScaleForTrack,
+    BAR_H: BAR_H,
     SCALE_MIN: SCALE_MIN,
     PINCH_COMPRESS_POWER: PINCH_COMPRESS_POWER,
     WHEEL_SENSITIVITY: WHEEL_SENSITIVITY,
