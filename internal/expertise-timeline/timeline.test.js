@@ -885,7 +885,7 @@ test('each block titles the work that belongs on its lane', () => {
   assert.ok(hughes);
   assert.equal(hughes.showText, false);
   assert.match(hughes.aria, /videodisc/);
-  assert.equal(hughes.height, 68);
+  assert.equal(hughes.height, api.BAR_H);
 
   const wide = api.initialState(data);
   wide.viewStart = 1990 * 12;
@@ -893,7 +893,7 @@ test('each block titles the work that belongs on its lane', () => {
   wide.trackWidth = 900;
   const shown = api.viewModel(data, wide).lanes.flatMap(lane => lane.bars).find(bar => bar.id === 'hughes-videodisc');
   assert.equal(shown.showText, true);
-  assert.ok(shown.titleLines >= 1 && shown.subLines >= 1);
+  assert.ok(shown.titleLines >= 1);
   assert.ok(shown.height > 52);
   const agentic = data.milestones.find(m => m.id === 'agentic-authoring');
   const fan = data.milestones.find(m => m.id === 'quintar-agent');
@@ -1128,6 +1128,9 @@ test('a wheel over the open popout still pans and pinches the chart', () => {
   assert.doesNotMatch(html, /board\.addEventListener\("wheel"/);
   const popListeners = html.match(/popoutEl\.addEventListener\("touchmove"/g) || [];
   assert.equal(popListeners.length, 1);
+  assert.match(html, /function popoutAllowed\(\)/);
+  assert.match(html, /innerWidth >= 800 && !usingTouch/);
+  assert.match(html, /hidePop\(\);\s*var filter = event\.target\.closest\("\[data-track\]"\)/);
 });
 
 test('the page is an unlisted internal draft and is not in the public catalog', () => {
@@ -1377,4 +1380,80 @@ test('the fifth lane traces world models from physical simulation to learned mod
   assert.match(related.connection, /Shared spatial sessions and companions|Spatial collaboration frameworks/);
   hidden.selected = 'niantic-world';
   assert.doesNotMatch(api.viewModel(data, hidden).connection, /Magic Leap/);
+});
+
+test('narrow portrait view keeps visible bars wide enough for readable titles', () => {
+  assert.equal(api.defaultScaleForTrack(1090), 1);
+  assert.equal(api.defaultScaleForTrack(api.DESKTOP_TRACK_PX), 1);
+  const phonePlot = 290;
+  const scale = api.defaultScaleForTrack(phonePlot);
+  assert.ok(scale > 1, 'phone default zooms in from the 4 year desktop view');
+  const visible = api.WINDOW_MONTHS / scale;
+  assert.ok(visible < 8, 'phone default shows a short readable window');
+  const threeMonthPx = phonePlot * 3 / visible;
+  assert.ok(threeMonthPx >= api.MIN_READABLE_BAR_PX - 0.5, 'a 3 month bar stays wide on a 390px phone');
+
+  const axisEnd = 1986 * 12 + api.axisSpanMonths(data);
+  function barsAt(viewStart) {
+    const state = api.initialState(data);
+    state.viewStart = viewStart;
+    state.visibleMonths = visible;
+    state.trackWidth = phonePlot;
+    state.scale = scale;
+    return api.viewModel(data, state).lanes.flatMap(lane => lane.bars);
+  }
+  function assertReadable(bars, label) {
+    const readable = bars.filter(bar => bar.width >= 72);
+    assert.ok(readable.length >= 1, label + ' has readable-width bars');
+    for (const bar of readable) {
+      assert.equal(bar.showText, true, label + ' ' + bar.id + ' hid its title');
+      assert.ok(bar.headline && bar.headline.length >= 24, label + ' ' + bar.id);
+      assert.ok(bar.titleLines >= 1, label + ' ' + bar.id + ' title lines');
+      assert.ok(bar.width >= api.MIN_READABLE_BAR_PX - 1 || bar.width >= phonePlot - 1, label + ' ' + bar.id + ' width ' + bar.width);
+      const inner = Math.max(16, bar.width - 16);
+      const perLine = Math.max(6, Math.floor(inner / 7.1));
+      const capacity = perLine * bar.titleLines;
+      assert.ok(
+        capacity >= Math.min(bar.headline.length, perLine * 3),
+        label + ' ' + bar.id + ' can show a readable title, capacity ' + capacity
+      );
+      assert.doesNotMatch(bar.headline, /^(Live|A VR)$/);
+    }
+  }
+
+  assertReadable(barsAt(axisEnd - visible), 'latest');
+  assertReadable(barsAt(2016 * 12 + 5), '2016');
+  assertReadable(barsAt(2015 * 12 + 2), '2015');
+  assertReadable(barsAt(1990 * 12 + 3), '1990');
+  assertReadable(barsAt(1996 * 12 + 8), '1996');
+
+  const latest = barsAt(axisEnd - visible);
+  const shortLatest = latest.filter(bar => bar.id === 'agentic-authoring' || bar.id === 'spatial-world');
+  assert.equal(shortLatest.length, 2, 'latest window includes the short current bars');
+  shortLatest.forEach(bar => {
+    assert.ok(bar.width >= api.MIN_READABLE_BAR_PX - 1, bar.id + ' short bar width ' + bar.width);
+    assert.equal(bar.showText, true);
+    assert.ok(bar.titleLines >= 2, bar.id + ' wraps its title');
+  });
+  const history = barsAt(2016 * 12 + 5);
+  const vrPiece = history.find(bar => bar.id === 'margrave' && bar.headline.indexOf('VR piece') !== -1);
+  assert.ok(vrPiece);
+  assert.equal(vrPiece.showText, true);
+  assert.ok(vrPiece.titleLines >= 2);
+  const factory = barsAt(2015 * 12 + 2).find(bar => bar.id === 'daqri-world');
+  assert.ok(factory);
+  assert.equal(factory.showText, true);
+  assert.ok(factory.headline.indexOf('Live factory') === 0);
+  assert.ok(factory.titleLines >= 2);
+
+  const squeezed = api.initialState(data);
+  squeezed.viewStart = axisEnd - 48;
+  squeezed.visibleMonths = 48;
+  squeezed.trackWidth = phonePlot;
+  const squeezedBars = api.viewModel(data, squeezed).lanes.flatMap(lane => lane.bars);
+  assert.ok(squeezedBars.some(bar => !bar.showText || bar.width < 72), 'the old 4 year phone squeeze is what made bars unreadable');
+
+  assert.match(html, /--label-w:\s*74px/);
+  assert.match(html, /#year-status, #theme-status \{ display: none; \}/);
+  assert.match(html, /defaultScaleForTrack/);
 });
