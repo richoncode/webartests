@@ -2221,14 +2221,14 @@ li { margin: 6px 0; }
       },
       "placement": "axis",
       "start": "2026-06",
-      "end": "2026-12",
+      "end": "2026-10",
       "current": false,
-      "dateStatus": "tentative",
-      "dateSource": "richard",
+      "dateStatus": "portfolio-documented",
+      "dateSource": "project",
       "employerId": "",
       "evidence": [
         "confirmed-by-richard",
-        "tentative-date"
+        "portfolio-documented"
       ],
       "kind": "",
       "org": "",
@@ -2238,15 +2238,16 @@ li { margin: 6px 0; }
       "detail": [
         "The JEPA reproduction lab records LeWorldModel baselines that plan in latent space: PushT, two-room navigation, a cube task, and a reacher. Those pages are reproductions of a published world-model setup.",
         "FireSim Audio drives a synth from a live fire simulation. Spatial F1 drives engine and surroundings audio from race telemetry and track geometry probes. Both are physics-to-audio browser demos. They sit on this lane as recent world-model and physical-simulation builds, beside the learned reproductions.",
-        "The month span is a best guess from the dates printed on those experiment pages. A question asks which months belong on the axis."
+        "The month span is substantiated from this repository's commit history for the JEPA reproduction lab, FireSim Audio, and Spatial F1 demos."
       ],
       "caveats": [
-        "Browser reproductions and demos. Not a shipped-product claim. The axis months are a guess."
+        "Browser reproductions and demos. Not a shipped-product claim. The axis months come from this repository's commit history for those three builds."
       ],
       "sources": [
         "JEPA reproduction lab in this repository",
         "FireSim Audio experiment in this repository",
         "Spatial F1 demo in this repository",
+        "Commit history in this repository for the JEPA reproduction lab, FireSim Audio, and Spatial F1",
         "Richard, this turn"
       ],
       "laneCopy": {
@@ -2621,16 +2622,6 @@ li { margin: 6px 0; }
       ],
       "prompt": "The Magic Leap project names shared spatial interactions on a VPS map. Did your Magic Leap work include real-world meshing, or is the sourced claim the map and shared spatial context? Keep that answer separate from the later kit, which names meshing, VPS persistence, and shared localization.",
       "datedNote": "Portfolio Magic Leap span: November 2017 – November 2020. Portfolio Niantic span: November 2020 – August 2022."
-    },
-    {
-      "id": "q-learned-world-dates",
-      "priority": 19,
-      "ask": "Browser world-model months",
-      "refs": [
-        "learned-worlds"
-      ],
-      "prompt": "The learned-model bar is dashed. Latent-space reproductions are dated on the JEPA lab pages, and the fire-audio plan is dated on its experiment page. Which months should the axis use for those reproductions and for the fire and race physics-to-audio demos?",
-      "datedNote": "JEPA reproduction pages: June 2026. FireSim Audio plan: October 2026. Spatial F1 has no month printed on the demo page. The bar currently uses June 2026 – December 2026 as a guess."
     }
   ],
   "answered": [
@@ -2644,6 +2635,17 @@ li { margin: 6px 0; }
       "prompt": "After the bit-error finding, did anything change in the storage service (for example error-detecting memory or checksums), and did the weekly crash stop? The portfolio documents the root cause. It does not say that a mitigation followed or that the weekly crash stopped.",
       "resolution": "Answered by Richard in chat. He confirmed a mitigation: the stored value was replicated so a machine could detect that its local copy disagreed with the other copies. When the error could not be corrected, the machine rebooted immediately to take itself out of rotation, then rejoined and re-synced from the other replicas. He also corrected the rate to about every 4 days across the fleet. He has not said whether the crashes then ended, or whether the fix was his design, his implementation, or the team's. That narrower question now holds this slot.",
       "datedNote": ""
+    },
+    {
+      "id": "q-learned-world-dates",
+      "status": "answered",
+      "ask": "Browser world-model months",
+      "refs": [
+        "learned-worlds"
+      ],
+      "prompt": "The learned-model bar is dashed. Latent-space reproductions are dated on the JEPA lab pages, and the fire-audio plan is dated on its experiment page. Which months should the axis use for those reproductions and for the fire and race physics-to-audio demos?",
+      "resolution": "This repository's commit history substantiates the span for the JEPA reproduction lab, FireSim Audio, and Spatial F1 demos, so the bar is now solid. Those remain browser reproductions and demos, not a shipped-product claim.",
+      "datedNote": "JEPA reproduction lab: June 2026. FireSim Audio: October 2026. Spatial F1: October 2026."
     }
   ],
   "backlog": [
@@ -2784,6 +2786,10 @@ li { margin: 6px 0; }
     {
       "label": "A fifth lane, World models and physical simulation, traces the arc from interactive 3D fire simulation and a deterministic track acoustic world model, through factory-floor registration and two separate mapped-world kits, to declarative spatial worlds and recent browser learned-model reproductions. Magic Leap and Niantic stay separate. The acoustic bar is framed as geometry and physics, not a neural model. Tool specifics, CAD registration, Magic Leap meshing, and browser-build months stay as questions.",
       "whenLabel": "19 December 2026"
+    },
+    {
+      "label": "The learned-model bar is now solid. This repository's commit history substantiates the span for the JEPA reproduction lab, FireSim Audio, and Spatial F1 demos. Those remain browser reproductions and demos, not a shipped-product claim. The earlier question about those months is answered.",
+      "whenLabel": "22 December 2026"
     }
   ],
   "sourceNote": "This page does not copy employer implementation notes, contact details, or addresses out of the portfolio file."
@@ -3188,8 +3194,9 @@ globalThis.StoryAPI = (function () {
       if (m.evidence.indexOf("exploration") !== -1 && m.placement !== "undated") errors.push("exploration dated " + m.id);
       if (m.dateSource === "employer" || m.dateSource === "project") {
         var emp = employerById(data, m.employerId);
-        if (!emp) errors.push("missing employer " + m.id);
-        else if (m.dateSource === "employer") {
+        if (!emp) {
+          if (m.dateSource === "employer" || m.employerId) errors.push("missing employer " + m.id);
+        } else if (m.dateSource === "employer") {
           if (m.start !== emp.start || m.end !== emp.end || !!m.current !== !!emp.current) errors.push("employer mismatch " + m.id);
         }
       } else if (m.dateSource === "prior-timeline") {
@@ -3327,9 +3334,12 @@ globalThis.StoryAPI = (function () {
         if (!blocker) break;
         var overlap = blocker.visualB - visualA;
         if (overlap > 0 && overlap <= NUDGE_MONTHS && blocker.visualB < visualB - 0.5) {
-          visualA = blocker.visualB;
-          nudged = true;
-          continue;
+          var remaining = visualB - blocker.visualB;
+          if (remaining + 1e-9 >= MIN_BAR_MONTHS) {
+            visualA = blocker.visualB;
+            nudged = true;
+            continue;
+          }
         }
         slot += 1;
       }

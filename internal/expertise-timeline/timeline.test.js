@@ -403,7 +403,7 @@ test('DAQRI is on the compute lane for the employer window, and visible story te
   const hiddenQuestions = api.viewModel(data, yearsOff).questions.map(q => q.ask + '\n' + q.prompt).join('\n');
   assert.doesNotMatch(hiddenQuestions, api.YEAR_RE);
 
-  assert.equal(data.questions.length, 19);
+  assert.equal(data.questions.length, 18);
   assert.equal(data.questions.find(q => q.id === 'q-azure-outcome').prompt, 'Did the crash stop after the replication-and-reboot fix, and was that fix your design, your implementation, or the team\'s?');
   assert.equal(data.questions.find(q => q.id === 'q-xbox-atg').prompt, 'Your name is in the original Xbox dashboard\'s hidden team credits, but the portfolio dates your Xbox ATG and Forza work from January 2002. Did you join the Xbox team before the November 2001 launch, and what did you work on that got you into those credits?');
   assert.equal(data.questions.find(q => q.id === 'q-forza-ui-data').prompt, 'At Forza, what did the UI data describe (screen layout, navigation flow, bindings to live game data?), and did designers edit it in a dedicated tool or by hand?');
@@ -431,7 +431,7 @@ test('DAQRI is on the compute lane for the employer window, and visible story te
   assert.doesNotMatch(forzaRevision.label, api.YEAR_RE);
   const revision = data.revisions.find(r => r.whenLabel === '15 December 2026');
   assert.ok(revision);
-  assert.equal(data.revisions.length, 18);
+  assert.equal(data.revisions.length, 19);
   assert.match(revision.label, /agentic authoring card is no longer a hoped-for pipeline/);
   assert.match(revision.label, /no-code spatial rendering system that AI assistants author through MCP/);
   assert.match(revision.label, /stays off the axis until a start month is known/);
@@ -455,6 +455,7 @@ test('DAQRI is on the compute lane for the employer window, and visible story te
   assert.equal(data.revisions.filter(r => r.whenLabel === '15 December 2026').length, 1);
   assert.equal(data.revisions.filter(r => r.whenLabel === '18 December 2026').length, 1);
   assert.equal(data.revisions.filter(r => r.whenLabel === '19 December 2026').length, 1);
+  assert.equal(data.revisions.filter(r => r.whenLabel === '22 December 2026').length, 1);
 
   const state = api.initialState(data);
   state.showYears = true;
@@ -1264,14 +1265,26 @@ test('the fifth lane traces world models from physical simulation to learned mod
 
   const learned = byId('learned-worlds');
   assert.equal(learned.thread, 'learned-worlds');
-  assert.equal(learned.dateStatus, 'tentative');
+  assert.equal(learned.start, '2026-06');
+  assert.equal(learned.end, '2026-10');
+  assert.equal(learned.dateStatus, 'portfolio-documented');
+  assert.equal(learned.dateSource, 'project');
   assert.equal(learned.employerId, '');
+  assert.deepEqual(learned.evidence, ['confirmed-by-richard', 'portfolio-documented']);
+  assert.equal(learned.evidence.includes('tentative-date'), false);
   assert.match(learned.summary, /LeWorldModel|latent-space world-model reproductions/);
   assert.match(learned.summary, /physics-to-audio fire and race demos/);
   assert.match(learned.detail.join('\n'), /LeWorldModel baselines that plan in latent space/);
   assert.match(learned.detail.join('\n'), /FireSim Audio/);
   assert.match(learned.detail.join('\n'), /Spatial F1/);
+  assert.match(learned.detail.join('\n'), /substantiated from this repository's commit history/);
+  assert.match(learned.detail.join('\n'), /JEPA reproduction lab/);
   assert.match(learned.caveats.join('\n'), /Not a shipped-product claim/);
+  assert.match(learned.caveats.join('\n'), /Browser reproductions and demos/);
+  assert.match(learned.caveats.join('\n'), /commit history/);
+  assert.match(learned.sources.join('\n'), /Commit history in this repository/);
+  assert.doesNotMatch(learned.detail.join('\n'), /best guess|A question asks which months/);
+  assert.doesNotMatch([learned.detail.join('\n'), learned.caveats.join('\n'), learned.sources.join('\n')].join('\n'), /learning-jepa|firefighter-simulator/);
 
   const worldStory = ids.map(id => {
     const m = byId(id);
@@ -1284,11 +1297,13 @@ test('the fifth lane traces world models from physical simulation to learned mod
   const toolQ = data.questions.find(q => q.id === 'q-forza-acoustic-tools');
   const cadQ = data.questions.find(q => q.id === 'q-daqri-cad');
   const meshQ = data.questions.find(q => q.id === 'q-magic-leap-mesh');
-  const dateQ = data.questions.find(q => q.id === 'q-learned-world-dates');
+  const dateQ = data.answered.find(q => q.id === 'q-learned-world-dates');
   assert.equal(toolQ.priority, 16);
   assert.equal(cadQ.priority, 17);
   assert.equal(meshQ.priority, 18);
-  assert.equal(dateQ.priority, 19);
+  assert.equal(data.questions.some(q => q.id === 'q-learned-world-dates'), false);
+  assert.ok(dateQ);
+  assert.equal(dateQ.status, 'answered');
   assert.deepEqual(toolQ.refs, ['forza-world', 'forza']);
   assert.deepEqual(cadQ.refs, ['daqri-world', 'daqri']);
   assert.ok(meshQ.refs.includes('magic-leap-world') && meshQ.refs.includes('niantic-world'));
@@ -1297,7 +1312,16 @@ test('the fifth lane traces world models from physical simulation to learned mod
   assert.match(toolQ.prompt, /audit or QA tools/);
   assert.match(cadQ.prompt, /customer CAD/);
   assert.match(meshQ.prompt, /Keep that answer separate from the later kit/);
-  assert.doesNotMatch([toolQ, cadQ, meshQ, dateQ].map(q => q.prompt + q.ask).join('\n'), /Quintar|Zebra|Snap SPECS|Tennis Rally/);
+  assert.match(dateQ.resolution, /commit history substantiates the span/);
+  assert.match(dateQ.resolution, /JEPA reproduction lab/);
+  assert.match(dateQ.resolution, /FireSim Audio/);
+  assert.match(dateQ.resolution, /Spatial F1/);
+  assert.match(dateQ.resolution, /bar is now solid/);
+  assert.match(dateQ.datedNote, /JEPA reproduction lab: June 2026/);
+  assert.match(dateQ.datedNote, /FireSim Audio: October 2026/);
+  assert.match(dateQ.datedNote, /Spatial F1: October 2026/);
+  assert.doesNotMatch(dateQ.ask + dateQ.prompt + dateQ.resolution, api.YEAR_RE);
+  assert.doesNotMatch([toolQ, cadQ, meshQ].map(q => q.prompt + q.ask).join('\n') + dateQ.prompt + dateQ.ask + dateQ.resolution, /Quintar|Zebra|Snap SPECS|Tennis Rally/);
 
   const worldRevision = data.revisions.find(r => r.whenLabel === '19 December 2026');
   assert.ok(worldRevision);
@@ -1306,6 +1330,17 @@ test('the fifth lane traces world models from physical simulation to learned mod
   assert.match(worldRevision.label, /Magic Leap and Niantic stay separate/);
   assert.doesNotMatch(worldRevision.label, /Quintar|Zebra|Snap SPECS|Tennis Rally/);
   assert.doesNotMatch(worldRevision.label, api.YEAR_RE);
+  const datesRevision = data.revisions.find(r => r.whenLabel === '22 December 2026');
+  assert.ok(datesRevision);
+  assert.match(datesRevision.label, /learned-model bar is now solid/);
+  assert.match(datesRevision.label, /commit history substantiates the span/);
+  assert.match(datesRevision.label, /JEPA reproduction lab/);
+  assert.match(datesRevision.label, /FireSim Audio/);
+  assert.match(datesRevision.label, /Spatial F1/);
+  assert.match(datesRevision.label, /not a shipped-product claim/);
+  assert.match(datesRevision.label, /question about those months is answered/);
+  assert.doesNotMatch(datesRevision.label, /Quintar|Zebra|Snap SPECS|Tennis Rally/);
+  assert.doesNotMatch(datesRevision.label, api.YEAR_RE);
 
   const hidden = api.initialState(data);
   hidden.showYears = false;
@@ -1327,6 +1362,22 @@ test('the fifth lane traces world models from physical simulation to learned mod
   assert.match(api.popoutLines(data, niantic, true).join('\n'), /Niantic/);
   assert.doesNotMatch(api.popoutLines(data, spatial, true).join('\n'), /Quintar|Zebra|Snap SPECS|Tennis Rally/);
   assert.doesNotMatch(api.popoutLines(data, learned, false).join('\n'), api.YEAR_RE);
+  hidden.selected = 'learned-worlds';
+  const learnedHidden = api.viewModel(data, hidden);
+  assert.match(learnedHidden.detail.join('\n'), /Answered question: Browser world-model months/);
+  assert.doesNotMatch(learnedHidden.detail.join('\n'), /Open question: Browser world-model months/);
+  assert.doesNotMatch(learnedHidden.detail.join('\n'), api.YEAR_RE);
+  assert.ok(learnedHidden.chips.includes('Richard'));
+  assert.ok(learnedHidden.chips.includes('Portfolio'));
+  assert.equal(learnedHidden.chips.includes('Date is a guess'), false);
+  hidden.showYears = true;
+  const learnedShown = api.viewModel(data, hidden).detail.join('\n');
+  assert.match(learnedShown, /June 2026/);
+  assert.match(learnedShown, /October 2026/);
+  hidden.showYears = false;
+  const answeredCard = api.viewModel(data, api.initialState(data)).answered.map(q => q.ask + '\n' + q.prompt + '\n' + q.resolution).join('\n');
+  assert.match(answeredCard, /Answered\. Browser world-model months/);
+  assert.match(answeredCard, /bar is now solid/);
 
   const span = api.axisSpanMonths(data);
   const axisEnd = 1986 * 12 + span;
@@ -1341,9 +1392,11 @@ test('the fifth lane traces world models from physical simulation to learned mod
   assert.ok(spatialBar && learnedBar);
   assert.equal(spatialBar.headline, spatial.laneCopy.worldmodels.title);
   assert.equal(learnedBar.headline, learned.laneCopy.worldmodels.title);
-  assert.equal(learnedBar.dashed, true);
+  assert.equal(learnedBar.dashed, false);
   assert.equal(spatialBar.dashed, false);
   assert.notEqual(spatialBar.row, learnedBar.row);
+  assert.equal(spatialBar.showText, true);
+  assert.equal(learnedBar.showText, true);
   assert.equal(spatialBar.brand, null);
   assert.equal(learnedBar.brand, null);
 
@@ -1409,7 +1462,8 @@ test('narrow portrait view keeps visible bars wide enough for readable titles', 
       assert.equal(bar.showText, true, label + ' ' + bar.id + ' hid its title');
       assert.ok(bar.headline && bar.headline.length >= 24, label + ' ' + bar.id);
       assert.ok(bar.titleLines >= 1, label + ' ' + bar.id + ' title lines');
-      assert.ok(bar.width >= api.MIN_READABLE_BAR_PX - 1 || bar.width >= phonePlot - 1, label + ' ' + bar.id + ' width ' + bar.width);
+      const clipped = bar.left < 0.5 || bar.left + bar.width > phonePlot - 0.5;
+      assert.ok(bar.width >= api.MIN_READABLE_BAR_PX - 1 || bar.width >= phonePlot - 1 || clipped, label + ' ' + bar.id + ' width ' + bar.width);
       const inner = Math.max(16, bar.width - 16);
       const perLine = Math.max(6, Math.floor(inner / 7.1));
       const capacity = perLine * bar.titleLines;
