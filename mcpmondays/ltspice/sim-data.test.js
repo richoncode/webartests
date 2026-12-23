@@ -51,6 +51,9 @@ assert(html.includes("Play Demo"), "page has a Play Demo button");
 assert(html.includes("120 Hz"), "page explains 120 Hz ballast hum");
 assert(html.includes('id="demo-dock"'), "page has a frozen demo caption dock");
 assert(html.includes('id="demo-hand"'), "page has a demo hand pointer");
+assert(html.includes("READ_MS_PER_WORD = 430"), "demo pace uses casual reading speed");
+assert(html.includes("BEAT_FLOOR_MS = 8000"), "demo beats have an 8 second floor");
+assert(html.includes('id="demo-meter-fill"'), "demo progress meter is present");
 
 if (process.exitCode) {
   console.error("sim-data tests failed");
