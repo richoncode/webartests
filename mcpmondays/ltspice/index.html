@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 8h3l2-5 2 10 2-5h3' fill='none' stroke='%235b9bd5' stroke-width='1.4'/%3E%3C/svg%3E">
+  <title>Tune the EMG front end — LTspice MCP · #MCPMonday</title>
+  <meta name="description" content="An agent tunes a myoelectric instrumentation amplifier against hard limits. ngspice verifies every iteration: gain, 20–500 Hz passband, 60 Hz CMRR, and power.">
+  <meta property="og:title" content="Tune the EMG front end — LTspice MCP">
+  <meta property="og:description" content="Human limits, agent-tuned parts, deterministic SPICE. Precomputed curves from ngspice using the netlists on this page.">
+  <meta property="og:image" content="https://richoncode.github.io/webartests/mcpmondays/ltspice/post-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="1200">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://richoncode.github.io/webartests/mcpmondays/ltspice/post-image.png">
+  <link rel="stylesheet" href="../../shared/css/main.css">
+  <style>
+    html, body { background: #0d0d0d; overflow-x: hidden; }
+    body { padding: 0; }
+    button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid #5b9bd5; outline-offset: 2px; }
+
+    .hero { padding: 18px 18px 8px; max-width: 1180px; margin: 0 auto; }
+    .top { display: flex; align-items: flex-start; gap: 14px; flex-wrap: wrap; }
+    a.back { color: #555; text-decoration: none; font-size: 14px; padding-top: 6px; }
+    a.back:hover { color: #aaa; }
+    .brand { min-width: 0; flex: 1; }
+    .brand .section-label { margin: 0 0 4px; }
+    .brand h1 { font-size: clamp(26px, 4vw, 40px); font-weight: 780; letter-spacing: -0.035em; line-height: 1.05; margin: 0; }
+    .stamp { margin: 8px 0 0; font-size: 13px; color: #888; line-height: 1.45; max-width: 720px; }
+    .stamp b { color: #fff; font-weight: 600; }
+    .hero-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+    .hero-actions button { min-height: 40px; border-radius: 999px; }
+
+    .stage { display: grid; grid-template-columns: minmax(280px, 1.05fr) minmax(280px, 1fr); gap: 14px; margin-top: 16px; }
+    .panel-card { background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 16px; padding: 14px; min-width: 0; }
+    .panel-card h2 { font-size: 13px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #888; margin: 0 0 8px; }
+    #schematic { width: 100%; height: auto; display: block; background: #111; border-radius: 12px; }
+    .charts { display: grid; gap: 10px; }
+    canvas.plot { width: 100%; height: 168px; display: block; background: #111; border-radius: 12px; }
+    .chart-cap { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: #666; margin-top: 4px; }
+
+    .controls { margin-top: 14px; display: grid; gap: 10px; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .row .lab { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #666; margin-right: 4px; }
+    .row button { min-height: 36px; border-radius: 999px; padding: 6px 12px; font-size: 12.5px; }
+    .row button[aria-pressed="true"] { background: #1e2d40; border-color: #5b9bd5; color: #fff; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+    .spec { display: flex; flex-direction: column; gap: 2px; min-width: 132px; background: #141414; border: 1px solid #2a2a2a; border-radius: 12px; padding: 8px 10px; }
+    .spec .k { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #666; }
+    .spec .v { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .spec.pass { border-color: #245c32; }
+    .spec.pass .v { color: #4caf50; }
+    .spec.fail { border-color: #6a2a24; }
+    .spec.fail .v { color: #e74c3c; }
+    .blurb { margin: 0; color: #aaa; font-size: 13.5px; line-height: 1.55; max-width: none; }
+    .netbox { background: #111; border: 1px solid #2a2a2a; border-radius: 12px; overflow: hidden; }
+    .netbox .bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid #2a2a2a; }
+    .netbox pre { margin: 0; padding: 12px; max-height: 220px; overflow: auto; font-size: 11.5px; line-height: 1.45; color: #d5dbe3; white-space: pre; }
+    .diff-add { color: #4caf50; }
+    .diff-del { color: #e74c3c; }
+    .honest { font-size: 12.5px; color: #888; line-height: 1.5; margin: 0; max-width: none; }
+    .honest strong { color: #ccc; }
+
+    .sheet { max-width: 820px; margin: 0 auto; padding: 48px 24px 90px; }
+    .sheet .section { margin-bottom: 46px; }
+    .lede { color: #aab5c3; font-size: 15px; line-height: 1.65; max-width: 680px; }
+    a.inline { color: #7fd3ff; text-decoration: none; border-bottom: 1px solid #23435a; }
+    a.inline:hover { color: #fff; }
+    .snippet { background: #111; border: 1px solid #2a2a2a; border-radius: 12px; overflow: hidden; margin: 14px 0; max-width: 680px; }
+    .snippet-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px 8px 16px; border-bottom: 1px solid #2a2a2a; }
+    .snippet-name { font-family: var(--font-mono); font-size: 12px; color: #8794a5; }
+    .snippet pre { margin: 0; padding: 16px; overflow-x: auto; color: #e6edf5; font-size: 13px; line-height: 1.55; white-space: pre; }
+    button.copy-btn { font-weight: 700; text-transform: uppercase; font-size: 10px; letter-spacing: .08em; padding: 8px 12px; min-height: 32px; }
+    button.copy-btn.done { color: #4caf50; border-color: #4caf50; }
+    .note { font-size: 13px; color: #8794a5; max-width: 680px; }
+    p code, .note code, li code { font-size: 12px; color: #e6edf5; background: #161616; border: 1px solid #2a2a2a; border-radius: 4px; padding: 1px 5px; }
+    .prompts { display: grid; gap: 10px; max-width: 680px; }
+    .prompt { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; background: #111; border: 1px solid #2a2a2a; border-radius: 12px; padding: 14px 14px 14px 16px; }
+    .prompt p { margin: 0; color: #e6edf5; font-size: 14px; line-height: 1.5; max-width: none; }
+    .callout { border: 1px solid #5a4420; background: #1a1409; color: #e9cf9d; border-radius: 12px; padding: 12px 14px; font-size: 13.5px; line-height: 1.55; max-width: 680px; }
+    .post-row { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
+    .post-row img { width: 260px; max-width: 100%; height: auto; aspect-ratio: 1; border-radius: 14px; border: 1px solid #2a2a2a; background: #0d0d0d; }
+    .post-row .acts { display: flex; flex-direction: column; gap: 10px; max-width: 360px; }
+    .placeholder { border: 1px dashed #2a2a2a; border-radius: 16px; background: #111; padding: 22px; max-width: 680px; }
+    .placeholder p { margin-bottom: 6px; }
+    .err { color: #e74c3c; }
+
+    @media (max-width: 860px) {
+      .hero { padding: 12px 12px 4px; }
+      .stage { grid-template-columns: 1fr; }
+      canvas.plot { height: 150px; }
+      .hero-actions { margin-left: 0; width: 100%; }
+      .sheet { padding: 36px 16px 70px; }
+      .spec { min-width: calc(50% - 8px); flex: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div class="hero">
+    <div class="top">
+      <a class="back" href="../">← Back</a>
+      <div class="brand">
+        <p class="section-label">#MCPMonday · Analog Devices</p>
+        <h1>Tune the EMG front end</h1>
+        <p class="stamp"><b>Human limits, agent-tuned parts, SPICE checks every try.</b> A myoelectric instrumentation amplifier has to lift microvolt muscle bursts out of 60 Hz pickup, stay inside 20–500 Hz, and keep the rails under 10 mW.</p>
+      </div>
+      <div class="hero-actions">
+        <button type="button" class="primary" id="download-hero">Download Post Image</button>
+      </div>
+    </div>
+
+    <div class="stage">
+      <div class="panel-card">
+        <h2>3-op-amp IA + bandpass</h2>
+        <svg id="schematic" viewBox="0 0 760 460" role="img" aria-label="Instrumentation amplifier schematic. Highlighted parts are the ones the agent tunes."></svg>
+      </div>
+      <div class="panel-card">
+        <h2>ngspice curves</h2>
+        <div class="charts">
+          <div>
+            <canvas class="plot" id="plot-in" width="640" height="168" aria-label="Raw electrode input with EMG and 60 Hz"></canvas>
+            <div class="chart-cap"><span>Raw input · mV</span><span id="in-read">—</span></div>
+          </div>
+          <div>
+            <canvas class="plot" id="plot-out" width="640" height="168" aria-label="Amplified output transient"></canvas>
+            <div class="chart-cap"><span>Amplified output · mV</span><span id="out-read">—</span></div>
+          </div>
+          <div>
+            <canvas class="plot" id="plot-bode" width="640" height="188" aria-label="AC Bode magnitude and phase"></canvas>
+            <div class="chart-cap"><span>Bode · 1 Hz–10 kHz · shaded 20–500 Hz</span><span id="bode-read">—</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="row" id="iter-row" role="toolbar" aria-label="Agent iterations">
+        <span class="lab">Iteration</span>
+      </div>
+      <div class="badges" id="badges"></div>
+      <p class="blurb" id="blurb"></p>
+      <div class="row">
+        <span class="lab">Stimulus</span>
+        <button type="button" id="cm-on" aria-pressed="true">60 Hz interference on</button>
+        <button type="button" id="cm-off" aria-pressed="false">60 Hz off</button>
+        <button type="button" id="show-diff" aria-pressed="false">Netlist diff</button>
+      </div>
+      <div class="row" id="gain-row">
+        <span class="lab">Gain preset</span>
+      </div>
+      <div class="row" id="filt-row">
+        <span class="lab">Filter preset</span>
+      </div>
+      <div class="netbox">
+        <div class="bar">
+          <span class="snippet-name" id="net-name">netlist</span>
+          <button class="copy-btn" type="button" data-copy-target="#netlist">Copy</button>
+        </div>
+        <pre id="netlist"></pre>
+      </div>
+      <p class="honest" id="honest"><strong>What is simulated.</strong> The featured server is Analog Devices’ built-in LTspice MCP server (LTspice 26.1.1+, with MCP enhancements and automatic Frequency Response Analysis in 26.2.1, Windows/macOS). This static page does not run LTspice. Every curve here was computed with <span id="sim-name">ngspice</span> from the netlists shown above.</p>
+    </div>
+  </div>
+
+  <main class="sheet">
+    <section class="section" id="what">
+      <p class="section-label">What you watched</p>
+      <h2>MCP plus a simulator, not a guessed waveform</h2>
+      <p class="lede">An instrumentation amplifier for a prosthetic or myoelectric controller reads muscle signals that sit in the microvolt-to-millivolt range. Mains pickup on the body is common-mode and often tens of millivolts. The useful band is about 20–500 Hz. A wearable rail budget can be under 10 mW. Those limits are easy to state and easy for a language model to miss if it only “does the algebra.”</p>
+      <p>LTspice MCP lets the agent change <code>Rg</code>, the bandpass resistors, the difference-amp match, and the op-amp bias, then run the same netlist. The simulator returns the transient and the AC sweep. The agent reads gain, −3 dB edges, 60 Hz CMRR, and supply power, and either stops or tries again. Iteration 1 fails every badge. Iteration 2 hits gain and passband. Iteration 3 matches the difference-amp resistors and drops quiescent current until every badge is green.</p>
+      <p class="callout">Frequency Response Analysis in LTspice 26.2.1 is the automatic loop-gain Bode tool for switching supplies. This EMG front end is a linear amplifier, so the Bode plot here is a plain <code>.ac</code> sweep of differential gain and phase.</p>
+    </section>
+
+    <section class="section" id="connect">
+      <p class="section-label">Connect</p>
+      <h2>Built-in LTspice server, or ngspice on the side</h2>
+      <p class="lede">LTspice 26.1.1 added Analog Devices’ MCP server for third-party assistants. LTspice 26.2.1 improved those MCP results. LTspice ships for Windows and macOS. On Windows the helper is <code>ltspice-mcp-bridge.exe</code> and LTspice can register the server as <code>ltspice</code>.</p>
+      <div class="snippet">
+        <div class="snippet-bar"><span class="snippet-name">mcp.json · LTspice built-in</span><button class="copy-btn" type="button" data-copy-target="#mcp-adi">Copy</button></div>
+        <pre id="mcp-adi">{
+  "mcpServers": {
+    "ltspice": {
+      "command": "C:\\Program Files\\ADI\\LTspice\\ltspice-mcp-bridge.exe"
+    }
+  }
+}</pre>
+      </div>
+      <p>LTspice itself is released for Windows and macOS. After you install 26.1.1 or later, use LTspice’s third-party AI setup to register the built-in server, and confirm the helper path for your platform.</p>
+      <p>For headless or Linux work, the community <code>ltspice-mcp</code> package on PyPI can drive LTspice or ngspice. Name it <code>spice</code> so it does not collide with Analog Devices’ <code>ltspice</code> server:</p>
+      <div class="snippet">
+        <div class="snippet-bar"><span class="snippet-name">shell + mcp.json · community</span><button class="copy-btn" type="button" data-copy-target="#mcp-pypi">Copy</button></div>
+        <pre id="mcp-pypi">uv tool install ltspice-mcp
+
+{
+  "mcpServers": {
+    "spice": { "command": "ltspice-mcp", "args": [] }
+  }
+}</pre>
+      </div>
+      <p class="note">Package page: <a class="inline" href="https://pypi.org/project/ltspice-mcp/">pypi.org/project/ltspice-mcp</a>. LTspice downloads: <a class="inline" href="https://www.analog.com/en/resources/design-tools-and-calculators/ltspice-simulator.html">analog.com LTspice</a>.</p>
+    </section>
+
+    <section class="section" id="try">
+      <p class="section-label">Try it</p>
+      <h2>Four prompts</h2>
+      <div class="prompts">
+        <article class="prompt">
+          <p id="p1">Open the EMG instrumentation-amplifier netlist. Keep gain between 800 and 1200, −3 dB edges near 20 Hz and 500 Hz, 60 Hz CMRR of at least 80 dB, and total supply power under 10 mW. Change only Rg, the bandpass RC values, difference-amp matching, and op-amp Iq. After each change, run transient and AC and report the four measurements.</p>
+          <button class="copy-btn" type="button" data-copy-target="#p1">Copy</button>
+        </article>
+        <article class="prompt">
+          <p id="p2">Sweep Rg across 200 Ω, 100 Ω, 50 Ω, and 25 Ω. For each value, run AC from 1 Hz to 10 kHz and tell me midband gain and the −3 dB frequencies. Leave the 20–500 Hz filter in place.</p>
+          <button class="copy-btn" type="button" data-copy-target="#p2">Copy</button>
+        </article>
+        <article class="prompt">
+          <p id="p3">Drive both electrodes with 80 mV of 60 Hz common-mode and a 0.8 mV differential muscle burst. Show raw input versus amplifier output. Then mismatch R3b by 35% and tell me how much 60 Hz leaks to the output.</p>
+          <button class="copy-btn" type="button" data-copy-target="#p3">Copy</button>
+        </article>
+        <article class="prompt">
+          <p id="p4">Read the SPICE log and the AC raw data. If 60 Hz CMRR is under 80 dB, fix resistor matching before you touch gain. If power is over 10 mW, lower Iq and re-check that gain and the 20–500 Hz passband still pass.</p>
+          <button class="copy-btn" type="button" data-copy-target="#p4">Copy</button>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" id="results">
+      <p class="section-label">My Results</p>
+      <h2>Agent-loop notes</h2>
+      <p class="lede">These notes are from the ngspice loop that built this page, using the netlists above. They are not a live LTspice MCP session.</p>
+      <p>The first netlist used a large <code>Rg</code>, a 2 Hz–4 kHz passband, a 50% <code>R3b</code> mismatch, and 1.2 mA op-amps. ngspice reported gain near 45, CMRR about 47 dB, and 19.8 mW. The output still carried a large share of the 60 Hz pickup.</p>
+      <p>The second pass set <code>Rg</code> to 49.9 Ω and moved the high-pass and low-pass parts onto the EMG band. Gain and the −3 dB edges passed. CMRR was still 77 dB and power was still 19.8 mW, so the loop continued.</p>
+      <p>The third pass matched <code>R3b</code> to 0.1% and dropped Iq to 80 µA with a quieter gain-bandwidth. Gain settled near 952, the passband sat on 20–500 Hz, CMRR rose to 126 dB, and power fell to 1.32 mW. The gain and filter presets on this page are extra ngspice sweeps of that passing bias point.</p>
+    </section>
+
+    <section class="section" id="richards-results">
+      <p class="section-label">From this series</p>
+      <h2>Richard's results</h2>
+      <div class="placeholder">
+        <p><strong>Coming soon.</strong></p>
+        <p class="note">Richard will add what he tries himself. Nothing here yet.</p>
+      </div>
+    </section>
+
+    <section class="section" id="post-image">
+      <p class="section-label">Share</p>
+      <h2>Post image</h2>
+      <div class="post-row">
+        <img id="post-preview" src="post-image.png" alt="Dark summary card of the EMG amplifier schematic, waveforms, and spec badges" width="260" height="260">
+        <div class="acts">
+          <p class="note">A 1200 × 1200 square for the LinkedIn post: schematic, ngspice waveforms, spec badges, and #MCPMonday / LTspice MCP branding.</p>
+          <button type="button" class="primary" id="download-post">Download Post Image</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+  (function () {
+    "use strict";
+    var $ = function (id) { return document.getElementById(id); };
+    var DATA = null;
+    var state = { mode: "iter", iter: 2, gain: "g1000", filt: "bp_emg", cm: true, diff: false };
+
+    function esc(s) {
+      return String(s == null ? "" : s).replace(/[&<>"']/g, function (ch) {
+        return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch];
+      });
+    }
+    function fmt(n, d) { return Number(n).toFixed(d); }
+    function current() {
+      if (!DATA) return null;
+      if (state.mode === "preset") {
+        var id = state.gain + "__" + state.filt;
+        for (var i = 0; i < DATA.presets.length; i++) if (DATA.presets[i].id === id) return DATA.presets[i];
+      }
+      return DATA.iterations[state.iter];
+    }
+    function tunedSet(cur) {
+      var t = {};
+      if (state.mode === "preset") {
+        t.Rg = t.Rhp = t.Chp = t.Rlp = t.Clp = true;
+      } else {
+        (cur.tuned || []).forEach(function (k) { t[k] = true; });
+      }
+      return t;
+    }
+
+    function drawSchematic(cur) {
+      var t = tunedSet(cur);
+      function hi(name) { return t[name] ? "#f0a040" : "#8aa0b8"; }
+      function ohm(v) { return v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 1 : 2) + "k" : v.toFixed(1); }
+      var rg = cur.params.rg;
+      var svg = [];
+      svg.push('<rect x="0" y="0" width="760" height="460" fill="#111"/>');
+      svg.push('<text x="20" y="28" fill="#5b9bd5" font-size="13" font-weight="700">Electrodes → 3-op-amp IA → 20–500 Hz bandpass</text>');
+
+      // inputs
+      svg.push('<circle cx="34" cy="118" r="8" fill="none" stroke="#5b9bd5" stroke-width="1.6"/>');
+      svg.push('<circle cx="34" cy="248" r="8" fill="none" stroke="#5b9bd5" stroke-width="1.6"/>');
+      svg.push('<text x="18" y="104" fill="#9aa7b8" font-size="12">IN+</text>');
+      svg.push('<text x="18" y="274" fill="#9aa7b8" font-size="12">IN−</text>');
+      svg.push('<path d="M42 118 H78" stroke="#8aa0b8" fill="none" stroke-width="1.6"/>');
+      svg.push('<path d="M42 248 H78" stroke="#8aa0b8" fill="none" stroke-width="1.6"/>');
+
+      // U1 / U2
+      svg.push('<polygon points="78,92 78,144 128,118" fill="#161616" stroke="#5b9bd5" stroke-width="1.6"/>');
+      svg.push('<polygon points="78,222 78,274 128,248" fill="#161616" stroke="#5b9bd5" stroke-width="1.6"/>');
+      svg.push('<text x="90" y="122" fill="#fff" font-size="12">U1</text>');
+      svg.push('<text x="90" y="252" fill="#fff" font-size="12">U2</text>');
+
+      // feedback and Rg
+      svg.push('<path d="M128 118 H168 V78 H214" stroke="#8aa0b8" fill="none" stroke-width="1.6"/>');
+      svg.push('<path d="M128 248 H168 V288 H214" stroke="#8aa0b8" fill="none" stroke-width="1.6"/>');
+      svg.push('<path d="M168 118 V248" stroke="#8aa0b8" fill="none" stroke-width="1.6"/>');
+      svg.push('<rect x="176" y="164" width="70" height="36" rx="6" fill="#161616" stroke="' + hi("Rg") + '" stroke-width="1.8"/>');
+      svg.push('<text x="196" y="180" fill="' + hi("Rg") + '" font-size="12" font-weight="700">Rg</text>');
+      svg.push('<text x="186" y="194" fill="' + hi("Rg") + '" font-size="11">' + ohm(rg) + "Ω</text>");
+      svg.push('<text x="214" y="70" fill="#9aa7b8" font-size="12">R1a 24.9k</text>');
+      svg.push('<text x="214" y="308" fill="#9aa7b8" font-size="12">R1b 24.9k</text>');
+
+      // difference amp
+      svg.push('<path d="M214 78 H268 V150 H292" stroke="#8aa0b8" fill="none" stroke-width="1.6"/>');
+      svg.push('<path d="M214 288 H268 V186 H292" stroke="#8aa0b8" fill="none" stroke-width="1.6"/>');
+      svg.push('<text x="230" y="142" fill="#9aa7b8" font-size="12">R2</text>');
+      svg.push('<text x="214" y="232" fill="' + hi("R3b") + '" font-size="12">R3 / R3b</text>');
+      svg.push('<polygon points="292,142 292,194 348,168" fill="#161616" stroke="#5b9bd5" stroke-width="1.6"/>');
+      svg.push('<text x="304" y="172" fill="#fff" font-size="12">U3</text>');
+      svg.push('<path d="M348 168 H384" stroke="#8aa0b8" fill="none" stroke-width="1.6"/>');
+
+      // high-pass
+      svg.push('<rect x="384" y="152" width="52" height="32" rx="5" fill="#161616" stroke="' + hi("Chp") + '" stroke-width="1.8"/>');
+      svg.push('<text x="394" y="172" fill="' + hi("Chp") + '" font-size="12">Chp</text>');
+      svg.push('<path d="M436 168 H468" stroke="#8aa0b8" fill="none" stroke-width="1.6"/>');
+      svg.push('<path d="M468 168 V214" stroke="' + hi("Rhp") + '" fill="none" stroke-width="1.6"/>');
+      svg.push('<rect x="450" y="214" width="36" height="48" rx="5" fill="#161616" stroke="' + hi("Rhp") + '" stroke-width="1.8"/>');
+      svg.push('<text x="454" y="242" fill="' + hi("Rhp") + '" font-size="12">Rhp</text>');
+      svg.push('<path d="M468 168 H500" stroke="#8aa0b8" fill="none" stroke-width="1.6"/>');
+      svg.push('<polygon points="500,142 500,194 556,168" fill="#161616" stroke="#5b9bd5" stroke-width="1.6"/>');
+      svg.push('<text x="512" y="172" fill="#fff" font-size="12">U4</text>');
+      svg.push('<path d="M556 168 H588" stroke="#8aa0b8" fill="none" stroke-width="1.6"/>');
+
+      // low-pass
+      svg.push('<rect x="588" y="152" width="52" height="32" rx="5" fill="#161616" stroke="' + hi("Rlp") + '" stroke-width="1.8"/>');
+      svg.push('<text x="598" y="172" fill="' + hi("Rlp") + '" font-size="12">Rlp</text>');
+      svg.push('<path d="M640 168 H668" stroke="#8aa0b8" fill="none" stroke-width="1.6"/>');
+      svg.push('<path d="M668 168 V214" stroke="' + hi("Clp") + '" fill="none" stroke-width="1.6"/>');
+      svg.push('<rect x="650" y="214" width="36" height="48" rx="5" fill="#161616" stroke="' + hi("Clp") + '" stroke-width="1.8"/>');
+      svg.push('<text x="656" y="242" fill="' + hi("Clp") + '" font-size="12">Clp</text>');
+      svg.push('<path d="M668 168 H692" stroke="#8aa0b8" fill="none" stroke-width="1.6"/>');
+      svg.push('<polygon points="692,142 692,194 736,168" fill="#161616" stroke="#5b9bd5" stroke-width="1.6"/>');
+      svg.push('<text x="702" y="172" fill="#fff" font-size="12">U5</text>');
+      svg.push('<path d="M736 168 H752" stroke="#4caf50" fill="none" stroke-width="1.8"/>');
+      svg.push('<text x="708" y="128" fill="#4caf50" font-size="12">OUT</text>');
+
+      svg.push('<text x="20" y="360" fill="#9aa7b8" font-size="13">Iq ' + (cur.params.iq * 1e6).toFixed(0) + " µA   ·   R3b mismatch " + ((cur.params.r3m - 1) * 100).toFixed(1) + "%</text>");
+      svg.push('<text x="20" y="384" fill="#9aa7b8" font-size="13">Rhp ' + (cur.params.rhp / 1000).toFixed(1) + " kΩ   ·   Rlp " + (cur.params.rlp / 1000).toFixed(1) + " kΩ   ·   supplies ±1.65 V</text>");
+      svg.push('<text x="20" y="416" fill="#666" font-size="12">Orange marks the parts this step is allowed to change.</text>');
+      svg.push('<text x="20" y="438" fill="#555" font-size="12">U1–U3 instrumentation amplifier · U4 high-pass buffer · U5 low-pass buffer</text>');
+      $("schematic").innerHTML = svg.join("");
+    }
+
+    function sizeCanvas(c) {
+      var r = c.getBoundingClientRect();
+      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+      c.width = Math.max(1, Math.round(r.width * dpr));
+      c.height = Math.max(1, Math.round(r.height * dpr));
+      var ctx = c.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { ctx: ctx, w: r.width, h: r.height };
+    }
+    function plotLine(ctx, xs, ys, x0, x1, y0, y1, w, h, color) {
+      ctx.beginPath();
+      for (var i = 0; i < xs.length; i++) {
+        var x = ((xs[i] - x0) / (x1 - x0)) * w;
+        var y = h - ((ys[i] - y0) / (y1 - y0)) * h;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    }
+    function extent(arr) {
+      var m = 0;
+      for (var i = 0; i < arr.length; i++) m = Math.max(m, Math.abs(arr[i]));
+      return Math.max(m * 1.15, 0.2);
+    }
+    function drawTran(canvas, t, ys, color, label) {
+      var s = sizeCanvas(canvas), ctx = s.ctx, w = s.w, h = s.h;
+      ctx.fillStyle = "#111"; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = "#222"; ctx.lineWidth = 1;
+      for (var g = 1; g < 4; g++) { ctx.beginPath(); ctx.moveTo(0, h * g / 4); ctx.lineTo(w, h * g / 4); ctx.stroke(); }
+      var ymax = extent(ys);
+      plotLine(ctx, t, ys, t[0], t[t.length - 1], -ymax, ymax, w, h, color);
+      ctx.fillStyle = "#666"; ctx.font = "11px sans-serif";
+      ctx.fillText(label, 8, 14);
+    }
+    function drawBode(cur) {
+      var c = $("plot-bode");
+      var s = sizeCanvas(c), ctx = s.ctx, w = s.w, h = s.h;
+      ctx.fillStyle = "#111"; ctx.fillRect(0, 0, w, h);
+      var ac = cur.ac;
+      var f0 = Math.log10(ac.f[0]), f1 = Math.log10(ac.f[ac.f.length - 1]);
+      function xOf(f) { return ((Math.log10(f) - f0) / (f1 - f0)) * w; }
+      ctx.fillStyle = "rgba(91,155,213,0.10)";
+      ctx.fillRect(xOf(20), 0, xOf(500) - xOf(20), h);
+      var magMin = Math.min.apply(null, ac.mag_db) - 3;
+      var magMax = Math.max.apply(null, ac.mag_db) + 3;
+      ctx.strokeStyle = "#5b9bd5"; ctx.lineWidth = 1.7; ctx.beginPath();
+      for (var i = 0; i < ac.f.length; i++) {
+        var x = xOf(ac.f[i]);
+        var y = h * 0.62 - ((ac.mag_db[i] - magMin) / (magMax - magMin)) * (h * 0.52);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.strokeStyle = "#f0a040"; ctx.beginPath();
+      for (i = 0; i < ac.f.length; i++) {
+        x = xOf(ac.f[i]);
+        y = h * 0.92 - ((ac.phase_deg[i] + 180) / 360) * (h * 0.28);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.fillStyle = "#666"; ctx.font = "11px sans-serif";
+      ctx.fillText("magnitude dB", 8, 14);
+      ctx.fillStyle = "#f0a040";
+      ctx.fillText("phase °", 8, h - 8);
+    }
+
+    function lineDiff(a, b) {
+      var A = a.replace(/\s+$/, "").split("\n");
+      var B = b.replace(/\s+$/, "").split("\n");
+      var out = [];
+      var i = 0, j = 0;
+      while (i < A.length || j < B.length) {
+        if (i < A.length && j < B.length && A[i] === B[j]) { out.push("  " + B[j]); i++; j++; }
+        else if (j < B.length && (i >= A.length || A.indexOf(B[j], i) === -1)) { out.push("+ " + B[j]); j++; }
+        else if (i < A.length) { out.push("- " + A[i]); i++; }
+        else { out.push("+ " + B[j]); j++; }
+      }
+      return out.join("\n");
+    }
+
+    function renderBadges(cur) {
+      var s = cur.specs, p = s.pass;
+      var items = [
+        ["Gain", fmt(s.gain, 0) + " V/V", p.gain, "800–1200"],
+        ["Passband", fmt(s.f_lo, 1) + "–" + fmt(s.f_hi, 0) + " Hz", p.passband, "20–500 Hz"],
+        ["60 Hz CMRR", fmt(s.cmrr60_db, 1) + " dB", p.cmrr, "≥ 80 dB"],
+        ["Power", fmt(s.power_mW, 2) + " mW", p.power, "< 10 mW"]
+      ];
+      $("badges").innerHTML = items.map(function (it) {
+        return '<div class="spec ' + (it[2] ? "pass" : "fail") + '"><span class="k">' + it[0] + " · " + it[3] + '</span><span class="v">' + it[1] + (it[2] ? " · pass" : " · fail") + "</span></div>";
+      }).join("");
+    }
+
+    function renderNet(cur) {
+      var text = cur.netlist;
+      if (state.diff && state.mode === "iter" && state.iter > 0) {
+        text = lineDiff(DATA.iterations[state.iter - 1].netlist, cur.netlist);
+        $("net-name").textContent = "diff · iteration " + state.iter + " → " + (state.iter + 1);
+        $("netlist").innerHTML = text.split("\n").map(function (ln) {
+          var cls = ln.charAt(0) === "+" ? "diff-add" : ln.charAt(0) === "-" ? "diff-del" : "";
+          return '<span class="' + cls + '">' + esc(ln) + "</span>";
+        }).join("\n");
+      } else {
+        $("net-name").textContent = cur.netlist_file || "netlist";
+        $("netlist").textContent = text;
+      }
+    }
+
+    function render() {
+      var cur = current();
+      if (!cur) return;
+      var tr = state.cm ? cur.tran.cm : cur.tran.clean;
+      drawSchematic(cur);
+      drawTran($("plot-in"), tr.t, tr.vinp_mV, "#e74c3c", "electrode");
+      drawTran($("plot-out"), tr.t, tr.vout_mV, "#4caf50", "Vout");
+      drawBode(cur);
+      $("in-read").textContent = "peak " + fmt(Math.max.apply(null, tr.vinp_mV.map(Math.abs)), 1) + " mV";
+      $("out-read").textContent = "peak " + fmt(Math.max.apply(null, tr.vout_mV.map(Math.abs)), 0) + " mV";
+      $("bode-read").textContent = fmt(cur.specs.gain_db, 1) + " dB midband";
+      renderBadges(cur);
+      $("blurb").textContent = state.mode === "preset"
+        ? ("Preset sweep on the spec-passing bias: " + cur.gain_label + ", " + cur.filter_label + ". These curves are extra ngspice runs, not a fourth agent iteration.")
+        : cur.blurb;
+      renderNet(cur);
+      $("cm-on").setAttribute("aria-pressed", state.cm ? "true" : "false");
+      $("cm-off").setAttribute("aria-pressed", state.cm ? "false" : "true");
+      $("show-diff").setAttribute("aria-pressed", state.diff ? "true" : "false");
+      Array.prototype.forEach.call(document.querySelectorAll("[data-iter]"), function (btn) {
+        btn.setAttribute("aria-pressed", state.mode === "iter" && +btn.getAttribute("data-iter") === state.iter ? "true" : "false");
+      });
+      Array.prototype.forEach.call(document.querySelectorAll("[data-gain]"), function (btn) {
+        btn.setAttribute("aria-pressed", state.mode === "preset" && btn.getAttribute("data-gain") === state.gain ? "true" : "false");
+      });
+      Array.prototype.forEach.call(document.querySelectorAll("[data-filt]"), function (btn) {
+        btn.setAttribute("aria-pressed", state.mode === "preset" && btn.getAttribute("data-filt") === state.filt ? "true" : "false");
+      });
+    }
+
+    function drawPoster() {
+      var cur = DATA.iterations[2];
+      var c = document.createElement("canvas");
+      c.width = 1200; c.height = 1200;
+      var ctx = c.getContext("2d");
+      ctx.fillStyle = "#0d0d0d"; ctx.fillRect(0, 0, 1200, 1200);
+      ctx.fillStyle = "#5b9bd5"; ctx.font = "700 22px sans-serif";
+      ctx.fillText("#MCPMonday  ·  LTspice MCP", 64, 78);
+      ctx.fillStyle = "#fff"; ctx.font = "780 54px sans-serif";
+      ctx.fillText("Tune the EMG front end", 64, 148);
+      ctx.fillStyle = "#aaa"; ctx.font = "24px sans-serif";
+      ctx.fillText("Human limits. Agent-tuned parts. SPICE checks every try.", 64, 190);
+
+      // mini schematic card
+      ctx.fillStyle = "#1a1a1a";
+      roundRect(ctx, 64, 220, 1072, 270, 20); ctx.fill();
+      ctx.strokeStyle = "#2a2a2a"; ctx.stroke();
+      ctx.fillStyle = "#888"; ctx.font = "18px sans-serif";
+      ctx.fillText("3-op-amp instrumentation amplifier + 20–500 Hz bandpass", 96, 258);
+      ctx.strokeStyle = "#5b9bd5"; ctx.lineWidth = 2.4;
+      function amp(x, y) { ctx.beginPath(); ctx.moveTo(x, y - 26); ctx.lineTo(x, y + 26); ctx.lineTo(x + 46, y); ctx.closePath(); ctx.stroke(); }
+      amp(150, 318); amp(150, 400); amp(340, 359); amp(620, 359); amp(860, 359);
+      ctx.strokeStyle = "#c5d0dc"; ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(110, 318); ctx.lineTo(150, 318);
+      ctx.moveTo(110, 400); ctx.lineTo(150, 400);
+      ctx.moveTo(196, 318); ctx.lineTo(250, 318); ctx.lineTo(250, 340); ctx.lineTo(340, 340);
+      ctx.moveTo(196, 400); ctx.lineTo(250, 400); ctx.lineTo(250, 378); ctx.lineTo(340, 378);
+      ctx.moveTo(386, 359); ctx.lineTo(620, 359);
+      ctx.moveTo(666, 359); ctx.lineTo(860, 359);
+      ctx.moveTo(906, 359); ctx.lineTo(1080, 359);
+      ctx.stroke();
+      ctx.fillStyle = "#fff"; ctx.font = "700 16px sans-serif";
+      ctx.fillText("U1", 162, 324); ctx.fillText("U2", 162, 406); ctx.fillText("U3", 352, 365);
+      ctx.fillText("U4", 632, 365); ctx.fillText("U5", 872, 365);
+      ctx.fillStyle = "#f0a040"; ctx.font = "700 20px sans-serif";
+      ctx.fillText("Rg    Rhp / Chp    Rlp / Clp    R3b match    Iq", 150, 468);
+
+      // waveforms from iter3
+      var tr = cur.tran.cm;
+      function wave(y, arr, color, label) {
+        ctx.fillStyle = "#111"; roundRect(ctx, 64, y, 1072, 150, 16); ctx.fill();
+        var ymax = extent(arr);
+        ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath();
+        for (var i = 0; i < arr.length; i++) {
+          var x = 80 + (i / (arr.length - 1)) * 1040;
+          var yy = y + 75 - (arr[i] / ymax) * 55;
+          if (i === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+        }
+        ctx.stroke();
+        ctx.fillStyle = "#888"; ctx.font = "16px sans-serif"; ctx.fillText(label, 80, y + 24);
+      }
+      wave(510, tr.vinp_mV, "#e74c3c", "Raw input · EMG buried in 60 Hz");
+      wave(676, tr.vout_mV, "#4caf50", "Iteration 3 output · ngspice");
+
+      var badges = [
+        ["Gain", fmt(cur.specs.gain, 0) + " V/V"],
+        ["Passband", fmt(cur.specs.f_lo, 0) + "–" + fmt(cur.specs.f_hi, 0) + " Hz"],
+        ["CMRR", fmt(cur.specs.cmrr60_db, 0) + " dB"],
+        ["Power", fmt(cur.specs.power_mW, 2) + " mW"]
+      ];
+      badges.forEach(function (b, i) {
+        var x = 64 + i * 268;
+        ctx.fillStyle = "#142218"; roundRect(ctx, x, 850, 252, 110, 16); ctx.fill();
+        ctx.fillStyle = "#4caf50"; ctx.font = "700 18px sans-serif"; ctx.fillText(b[0] + "  PASS", x + 18, 888);
+        ctx.fillStyle = "#fff"; ctx.font = "700 32px sans-serif"; ctx.fillText(b[1], x + 18, 932);
+      });
+      ctx.fillStyle = "#666"; ctx.font = "18px sans-serif";
+      ctx.fillText("Curves: ngspice  ·  Featured server: Analog Devices LTspice MCP 26.1.1+ / 26.2.1", 64, 1004);
+      ctx.fillText("richoncode.github.io/webartests/mcpmondays/ltspice/", 64, 1036);
+      ctx.fillStyle = "#5b9bd5"; ctx.font = "700 22px sans-serif";
+      ctx.fillText("#MCPMonday", 64, 1104);
+      return c;
+    }
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+    function downloadPoster() {
+      var c = drawPoster();
+      var a = document.createElement("a");
+      a.download = "ltspice-mcp-emg-1200.png";
+      a.href = c.toDataURL("image/png");
+      a.click();
+      $("post-preview").src = a.href;
+    }
+
+    function bind() {
+      var iterRow = $("iter-row");
+      DATA.iterations.forEach(function (it, idx) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.setAttribute("data-iter", String(idx));
+        b.textContent = "Iteration " + it.n + " · " + it.title;
+        b.addEventListener("click", function () { state.mode = "iter"; state.iter = idx; render(); });
+        iterRow.appendChild(b);
+      });
+      var gains = {}, filts = {};
+      DATA.presets.forEach(function (p) { gains[p.gain_id] = p.gain_label; filts[p.filter_id] = p.filter_label; });
+      Object.keys(gains).forEach(function (id) {
+        var b = document.createElement("button");
+        b.type = "button"; b.setAttribute("data-gain", id); b.textContent = gains[id];
+        b.addEventListener("click", function () { state.mode = "preset"; state.gain = id; render(); });
+        $("gain-row").appendChild(b);
+      });
+      Object.keys(filts).forEach(function (id) {
+        var b = document.createElement("button");
+        b.type = "button"; b.setAttribute("data-filt", id); b.textContent = filts[id];
+        b.addEventListener("click", function () { state.mode = "preset"; state.filt = id; render(); });
+        $("filt-row").appendChild(b);
+      });
+      $("cm-on").addEventListener("click", function () { state.cm = true; render(); });
+      $("cm-off").addEventListener("click", function () { state.cm = false; render(); });
+      $("show-diff").addEventListener("click", function () { state.diff = !state.diff; render(); });
+      $("download-hero").addEventListener("click", downloadPoster);
+      $("download-post").addEventListener("click", downloadPoster);
+      document.querySelectorAll("[data-copy-target]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var el = document.querySelector(btn.getAttribute("data-copy-target"));
+          var text = el.innerText || el.textContent;
+          navigator.clipboard.writeText(text).then(function () {
+            btn.classList.add("done"); btn.textContent = "Copied";
+            setTimeout(function () { btn.classList.remove("done"); btn.textContent = "Copy"; }, 1200);
+          }).catch(function () {});
+        });
+      });
+      window.addEventListener("resize", function () { render(); });
+    }
+
+    fetch("sim-data.json").then(function (r) {
+      if (!r.ok) throw new Error("sim-data.json " + r.status);
+      return r.json();
+    }).then(function (data) {
+      DATA = data;
+      if (data.meta && data.meta.simulator) $("sim-name").textContent = data.meta.simulator;
+      bind();
+      render();
+      window.__ltspice = {
+        state: function () { return JSON.parse(JSON.stringify(state)); },
+        current: current,
+        render: render,
+        exportPng: function () { return drawPoster().toDataURL("image/png"); }
+      };
+    }).catch(function (err) {
+      $("blurb").innerHTML = '<span class="err">Could not load simulation data. Serve this folder over HTTP.</span>';
+      console.error(err);
+    });
+  })();
+  </script>
+</body>
+</html>

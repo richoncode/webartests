@@ -1,0 +1,57 @@
+* Baseline
+* 3-op-amp instrumentation amplifier + active 20-500 Hz bandpass
+* Supplies: +/-1.65 V. Behavioral op-amps with Iq = 1.2m A.
+.title Baseline
+
+* Behavioral op-amp used for every stage: finite Aol, one GBW pole, Iq from each rail.
+.subckt oa inp inn out vcc vee
+Rin inp inn 20Meg
+G1 0 mid inp inn {Aol/1k}
+Rmid mid 0 1k
+Cmid mid 0 {Aol/(6.283185307*GBW*1k)}
+Ebuf out 0 mid 0 1
+Iqpos vcc 0 {Iq}
+Iqneg 0 vee {Iq}
+.ends
+
+.param Aol=200k GBW=8Meg Iq=1.2m
+
+Vcc vcc 0 1.65
+Vee vee 0 -1.65
+Vmid vg 0 0
+
+* Differential EMG burst, optionally riding on 60 Hz common-mode.
+Bdm dm 0 V = 0.0008*sin(2*3.14159265*92*time)*(1/(1+exp(-80*(time-0.12))))*(1/(1+exp(80*(time-0.42))))*(0.55+0.45*sin(2*3.14159265*7*time))
+Vcm cm 0 SIN(0 0.08 60)
+Binp inp 0 V = V(cm)+0.5*V(dm)
+Binn inn 0 V = V(cm)-0.5*V(dm)
+
+
+* Electrode returns to the mid-rail virtual ground.
+Rbp inp vg 10Meg
+Rbn inn vg 10Meg
+
+XU1 inp fb1 o1 vcc vee oa
+XU2 inn fb2 o2 vcc vee oa
+XU3 o2d o1d oia vcc vee oa
+XU4 hp_in hp_fb hp vcc vee oa
+XU5 lp_in out out vcc vee oa
+
+R1a o1 fb1 24.9k
+R1b o2 fb2 24.9k
+Rg  fb1 fb2 1.245k
+
+R2a o1  o1d 10k
+R2b o2  o2d 10k
+R3a o1d oia 10k
+R3b o2d vg  15k
+
+Chp oia hp_in 100n
+Rhp hp_in vg  796k
+Rhpf hp hp_fb 1k
+
+Rlp hp lp_in 3.98k
+Clp lp_in vg 10n
+
+.tran 0.5m 0.55
+.end
