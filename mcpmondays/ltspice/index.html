@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="dark">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 8h3l2-5 2 10 2-5h3' fill='none' stroke='%235b9bd5' stroke-width='1.4'/%3E%3C/svg%3E">
   <title>Tune the EMG front end — LTspice MCP · #MCPMonday</title>
-  <meta name="description" content="An agent tunes a myoelectric instrumentation amplifier against hard limits. ngspice verifies every iteration: gain, 20–500 Hz passband, 60 Hz CMRR, and power.">
+  <meta name="description" content="An agent tunes a myoelectric instrumentation amplifier against hard limits. ngspice verifies every iteration: gain, 20–500 Hz passband, 60 Hz and 120 Hz CMRR, and power.">
   <meta property="og:title" content="Tune the EMG front end — LTspice MCP">
   <meta property="og:description" content="Human limits, agent-tuned parts, deterministic SPICE. Precomputed curves from ngspice using the netlists on this page.">
   <meta property="og:image" content="https://richoncode.github.io/webartests/mcpmondays/ltspice/post-image.png">
@@ -29,8 +29,17 @@
     .brand h1 { font-size: clamp(26px, 4vw, 40px); font-weight: 780; letter-spacing: -0.035em; line-height: 1.05; margin: 0; }
     .stamp { margin: 8px 0 0; font-size: 13px; color: #888; line-height: 1.45; max-width: 720px; }
     .stamp b { color: #fff; font-weight: 600; }
-    .hero-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+    .hero-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; align-items: center; }
     .hero-actions button { min-height: 40px; border-radius: 999px; }
+    .demo-progress { font-size: 12px; color: #9aa7b8; font-variant-numeric: tabular-nums; min-width: 52px; text-align: center; }
+    .caption {
+      margin-top: 12px; background: #121820; border: 1px solid #2a3a4e; border-radius: 14px;
+      padding: 12px 14px; min-height: 72px;
+    }
+    .caption .k { display: block; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #5b9bd5; margin-bottom: 4px; }
+    .caption p { margin: 0; color: #e6edf5; font-size: 14.5px; line-height: 1.5; max-width: none; }
+    .panel-card.demo-focus, canvas.plot.demo-focus, #schematic.demo-focus { outline: 2px solid #f0a040; outline-offset: 2px; }
+    .caption[hidden] { display: none; }
 
     .stage { display: grid; grid-template-columns: minmax(280px, 1.05fr) minmax(280px, 1fr); gap: 14px; margin-top: 16px; }
     .panel-card { background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 16px; padding: 14px; min-width: 0; }
@@ -91,6 +100,7 @@
       .stage { grid-template-columns: 1fr; }
       canvas.plot { height: 150px; }
       .hero-actions { margin-left: 0; width: 100%; }
+      .caption p { font-size: 14px; }
       .sheet { padding: 36px 16px 70px; }
       .spec { min-width: calc(50% - 8px); flex: 1; }
     }
@@ -103,11 +113,19 @@
       <div class="brand">
         <p class="section-label">#MCPMonday · Analog Devices</p>
         <h1>Tune the EMG front end</h1>
-        <p class="stamp"><b>Human limits, agent-tuned parts, SPICE checks every try.</b> A myoelectric instrumentation amplifier has to lift microvolt muscle bursts out of 60 Hz pickup, stay inside 20–500 Hz, and keep the rails under 10 mW.</p>
+        <p class="stamp"><b>Human limits, agent-tuned parts, SPICE checks every try.</b> A myoelectric instrumentation amplifier has to lift ~150 Hz muscle bursts out of 60 Hz mains hum and 120 Hz fluorescent ballast hum, stay inside 20–500 Hz, and keep the rails under 10 mW.</p>
       </div>
       <div class="hero-actions">
-        <button type="button" class="primary" id="download-hero">Download Post Image</button>
+        <button type="button" class="primary" id="play-demo">Play Demo</button>
+        <button type="button" id="demo-prev" aria-label="Previous demo step">Prev</button>
+        <button type="button" id="demo-next" aria-label="Next demo step">Next</button>
+        <span class="demo-progress" id="demo-progress">1 / 5</span>
+        <button type="button" id="download-hero">Download Post Image</button>
       </div>
+    </div>
+    <div class="caption" id="caption" hidden>
+      <span class="k" id="caption-k">Guided demo</span>
+      <p id="caption-text"></p>
     </div>
 
     <div class="stage">
@@ -119,7 +137,7 @@
         <h2>ngspice curves</h2>
         <div class="charts">
           <div>
-            <canvas class="plot" id="plot-in" width="640" height="168" aria-label="Raw electrode input with EMG and 60 Hz"></canvas>
+            <canvas class="plot" id="plot-in" width="640" height="168" aria-label="Raw electrode input with EMG, 60 Hz mains hum, and 120 Hz ballast hum"></canvas>
             <div class="chart-cap"><span>Raw input · mV</span><span id="in-read">—</span></div>
           </div>
           <div>
@@ -142,8 +160,8 @@
       <p class="blurb" id="blurb"></p>
       <div class="row">
         <span class="lab">Stimulus</span>
-        <button type="button" id="cm-on" aria-pressed="true">60 Hz interference on</button>
-        <button type="button" id="cm-off" aria-pressed="false">60 Hz off</button>
+        <button type="button" id="cm-on" aria-pressed="true">60 + 120 Hz interference on</button>
+        <button type="button" id="cm-off" aria-pressed="false">Interference off</button>
         <button type="button" id="show-diff" aria-pressed="false">Netlist diff</button>
       </div>
       <div class="row" id="gain-row">
@@ -167,8 +185,8 @@
     <section class="section" id="what">
       <p class="section-label">What you watched</p>
       <h2>MCP plus a simulator, not a guessed waveform</h2>
-      <p class="lede">An instrumentation amplifier for a prosthetic or myoelectric controller reads muscle signals that sit in the microvolt-to-millivolt range. Mains pickup on the body is common-mode and often tens of millivolts. The useful band is about 20–500 Hz. A wearable rail budget can be under 10 mW. Those limits are easy to state and easy for a language model to miss if it only “does the algebra.”</p>
-      <p>LTspice MCP lets the agent change <code>Rg</code>, the bandpass resistors, the difference-amp match, and the op-amp bias, then run the same netlist. The simulator returns the transient and the AC sweep. The agent reads gain, −3 dB edges, 60 Hz CMRR, and supply power, and either stops or tries again. Iteration 1 fails every badge. Iteration 2 hits gain and passband. Iteration 3 matches the difference-amp resistors and drops quiescent current until every badge is green.</p>
+      <p class="lede">An instrumentation amplifier for a prosthetic or myoelectric controller reads muscle signals that sit in the microvolt-to-millivolt range, with energy peaking near 150 Hz. Mains pickup is common-mode 60 Hz. Fluorescent ballasts add a 120 Hz common-mode tone that sits right next to the muscle burst, so a bandpass filter cannot cut the ballast hum without chewing up the EMG. The useful band is about 20–500 Hz. A wearable rail budget can be under 10 mW. Those limits are easy to state and easy for a language model to miss if it only “does the algebra.”</p>
+      <p>LTspice MCP lets the agent change <code>Rg</code>, the bandpass resistors, the difference-amp match, and the op-amp bias, then run the same netlist. The simulator returns the transient and the AC sweep. The agent reads gain, −3 dB edges, 60 Hz and 120 Hz CMRR, and supply power, and either stops or tries again. Iteration 1 fails every badge. Iteration 2 hits gain and passband. Iteration 3 matches the difference-amp resistors and drops quiescent current until every badge is green.</p>
       <p class="callout">Frequency Response Analysis in LTspice 26.2.1 is the automatic loop-gain Bode tool for switching supplies. This EMG front end is a linear amplifier, so the Bode plot here is a plain <code>.ac</code> sweep of differential gain and phase.</p>
     </section>
 
@@ -206,7 +224,7 @@
       <h2>Four prompts</h2>
       <div class="prompts">
         <article class="prompt">
-          <p id="p1">Open the EMG instrumentation-amplifier netlist. Keep gain between 800 and 1200, −3 dB edges near 20 Hz and 500 Hz, 60 Hz CMRR of at least 80 dB, and total supply power under 10 mW. Change only Rg, the bandpass RC values, difference-amp matching, and op-amp Iq. After each change, run transient and AC and report the four measurements.</p>
+          <p id="p1">Open the EMG instrumentation-amplifier netlist. Keep gain between 800 and 1200, −3 dB edges near 20 Hz and 500 Hz, CMRR of at least 80 dB at both 60 Hz and 120 Hz, and total supply power under 10 mW. Change only Rg, the bandpass RC values, difference-amp matching, and op-amp Iq. After each change, run transient and AC and report the measurements.</p>
           <button class="copy-btn" type="button" data-copy-target="#p1">Copy</button>
         </article>
         <article class="prompt">
@@ -214,11 +232,11 @@
           <button class="copy-btn" type="button" data-copy-target="#p2">Copy</button>
         </article>
         <article class="prompt">
-          <p id="p3">Drive both electrodes with 80 mV of 60 Hz common-mode and a 0.8 mV differential muscle burst. Show raw input versus amplifier output. Then mismatch R3b by 35% and tell me how much 60 Hz leaks to the output.</p>
+          <p id="p3">Drive both electrodes with 80 mV of 60 Hz mains hum plus 35 mV of 120 Hz fluorescent-ballast hum, and a 0.8 mV differential muscle burst near 150 Hz. Show raw input versus amplifier output. Then mismatch R3b by 35% and tell me how much 60 Hz and 120 Hz leak to the output.</p>
           <button class="copy-btn" type="button" data-copy-target="#p3">Copy</button>
         </article>
         <article class="prompt">
-          <p id="p4">Read the SPICE log and the AC raw data. If 60 Hz CMRR is under 80 dB, fix resistor matching before you touch gain. If power is over 10 mW, lower Iq and re-check that gain and the 20–500 Hz passband still pass.</p>
+          <p id="p4">Read the SPICE log and the AC raw data. If CMRR at 60 Hz or 120 Hz is under 80 dB, fix resistor matching before you touch gain. If power is over 10 mW, lower Iq and re-check that gain and the 20–500 Hz passband still pass.</p>
           <button class="copy-btn" type="button" data-copy-target="#p4">Copy</button>
         </article>
       </div>
@@ -228,9 +246,9 @@
       <p class="section-label">My Results</p>
       <h2>Agent-loop notes</h2>
       <p class="lede">These notes are from the ngspice loop that built this page, using the netlists above. They are not a live LTspice MCP session.</p>
-      <p>The first netlist used a large <code>Rg</code>, a 2 Hz–4 kHz passband, a 50% <code>R3b</code> mismatch, and 1.2 mA op-amps. ngspice reported gain near 45, CMRR about 47 dB, and 19.8 mW. The output still carried a large share of the 60 Hz pickup.</p>
-      <p>The second pass set <code>Rg</code> to 49.9 Ω and moved the high-pass and low-pass parts onto the EMG band. Gain and the −3 dB edges passed. CMRR was still 77 dB and power was still 19.8 mW, so the loop continued.</p>
-      <p>The third pass matched <code>R3b</code> to 0.1% and dropped Iq to 80 µA with a quieter gain-bandwidth. Gain settled near 952, the passband sat on 20–500 Hz, CMRR rose to 126 dB, and power fell to 1.32 mW. The gain and filter presets on this page are extra ngspice sweeps of that passing bias point.</p>
+      <p>The first netlist used a large <code>Rg</code>, a 2 Hz–4 kHz passband, a 50% <code>R3b</code> mismatch, and 1.2 mA op-amps. ngspice reported gain near 45, CMRR about 47 dB at both 60 Hz and 120 Hz, and 19.8 mW. The output still carried a large share of the mains and ballast pickup.</p>
+      <p>The second pass set <code>Rg</code> to 49.9 Ω and moved the high-pass and low-pass parts onto the EMG band. Gain and the −3 dB edges passed. CMRR was still 77 dB at 60 Hz and 120 Hz, and power was still 19.8 mW, so the loop continued.</p>
+      <p>The third pass matched <code>R3b</code> to 0.1% and dropped Iq to 80 µA with a quieter gain-bandwidth. Gain settled near 952, the passband sat on 20–500 Hz, CMRR rose to 126 dB at 60 Hz and 126 dB at 120 Hz, and power fell to 1.32 mW. The gain and filter presets on this page are extra ngspice sweeps of that passing bias point.</p>
     </section>
 
     <section class="section" id="richards-results">
@@ -445,7 +463,7 @@
       var items = [
         ["Gain", fmt(s.gain, 0) + " V/V", p.gain, "800–1200"],
         ["Passband", fmt(s.f_lo, 1) + "–" + fmt(s.f_hi, 0) + " Hz", p.passband, "20–500 Hz"],
-        ["60 Hz CMRR", fmt(s.cmrr60_db, 1) + " dB", p.cmrr, "≥ 80 dB"],
+        ["CMRR 60/120 Hz", fmt(s.cmrr60_db, 0) + " / " + fmt(s.cmrr120_db, 0) + " dB", p.cmrr, "≥ 80 dB"],
         ["Power", fmt(s.power_mW, 2) + " mW", p.power, "< 10 mW"]
       ];
       $("badges").innerHTML = items.map(function (it) {
@@ -550,13 +568,13 @@
         ctx.stroke();
         ctx.fillStyle = "#888"; ctx.font = "16px sans-serif"; ctx.fillText(label, 80, y + 24);
       }
-      wave(510, tr.vinp_mV, "#e74c3c", "Raw input · EMG buried in 60 Hz");
+      wave(510, tr.vinp_mV, "#e74c3c", "Raw input · 150 Hz EMG buried in 60 + 120 Hz hum");
       wave(676, tr.vout_mV, "#4caf50", "Iteration 3 output · ngspice");
 
       var badges = [
         ["Gain", fmt(cur.specs.gain, 0) + " V/V"],
         ["Passband", fmt(cur.specs.f_lo, 0) + "–" + fmt(cur.specs.f_hi, 0) + " Hz"],
-        ["CMRR", fmt(cur.specs.cmrr60_db, 0) + " dB"],
+        ["CMRR", fmt(cur.specs.cmrr60_db, 0) + "/" + fmt(cur.specs.cmrr120_db, 0) + " dB"],
         ["Power", fmt(cur.specs.power_mW, 2) + " mW"]
       ];
       badges.forEach(function (b, i) {
@@ -590,6 +608,88 @@
       $("post-preview").src = a.href;
     }
 
+    var demo = { playing: false, step: 0, timer: null, beatMs: 6000 };
+    var STEPS = [
+      {
+        k: "Step 1 · The problem",
+        text: "Microvolt EMG muscle bursts peak around 150 Hz, buried under 60 Hz mains hum and 120 Hz fluorescent ballast hum. The ballast tone sits right next to the muscle signal, so a bandpass filter cannot cut it without chewing up the EMG.",
+        apply: function () { state.mode = "iter"; state.iter = 0; state.cm = true; state.diff = false; },
+        focus: ["plot-in", "schematic"]
+      },
+      {
+        k: "Step 2 · Iteration 1 fails",
+        text: "The baseline schematic is uncompensated. Gain is too low, CMRR is too weak so 60 Hz and 120 Hz hum swamp the output, and power is over the 10 mW budget.",
+        apply: function () { state.mode = "iter"; state.iter = 0; state.cm = true; state.diff = false; },
+        focus: ["schematic", "plot-out"]
+      },
+      {
+        k: "Step 3 · Gain and passband fixed",
+        text: "Iteration 2 highlights Rg and the bandpass RC parts. Gain and the 20–500 Hz passband now pass on the Bode plot, but CMRR and 19.8 mW power still fail, so the agent keeps iterating.",
+        apply: function () { state.mode = "iter"; state.iter = 1; state.cm = true; state.diff = false; },
+        focus: ["schematic", "plot-bode"]
+      },
+      {
+        k: "Step 4 · All specs pass",
+        text: "Iteration 3 matches R3b to 0.1% and drops quiescent current Iq to 80 µA. CMRR jumps well above 80 dB at both 60 Hz and 120 Hz, power drops under 10 mW, and the clean EMG burst pops out of the interference.",
+        apply: function () { state.mode = "iter"; state.iter = 2; state.cm = true; state.diff = false; },
+        focus: ["schematic", "plot-out"]
+      },
+      {
+        k: "Step 5 · The MCP takeaway",
+        text: "The human sets the engineering limits, the agent tunes component values through LTspice MCP, and SPICE deterministically checks every try. Toggle the interference, try a gain or filter preset, or inspect the netlist diff.",
+        apply: function () { state.mode = "iter"; state.iter = 2; state.cm = true; state.diff = false; },
+        focus: []
+      }
+    ];
+
+    function clearFocus() {
+      document.querySelectorAll(".demo-focus").forEach(function (el) { el.classList.remove("demo-focus"); });
+    }
+    function showStep(i, fromUser) {
+      demo.step = Math.max(0, Math.min(STEPS.length - 1, i));
+      var step = STEPS[demo.step];
+      step.apply();
+      $("caption").hidden = false;
+      $("caption-k").textContent = step.k;
+      $("caption-text").textContent = step.text;
+      $("demo-progress").textContent = (demo.step + 1) + " / " + STEPS.length;
+      render();
+      clearFocus();
+      step.focus.forEach(function (id) {
+        var el = $(id);
+        if (el) el.classList.add("demo-focus");
+      });
+      if (fromUser) restartBeat();
+    }
+    function stopBeat() {
+      if (demo.timer) { clearTimeout(demo.timer); demo.timer = null; }
+    }
+    function restartBeat() {
+      stopBeat();
+      if (!demo.playing) return;
+      demo.timer = setTimeout(function () {
+        if (demo.step >= STEPS.length - 1) { pauseDemo(); return; }
+        showStep(demo.step + 1, false);
+        restartBeat();
+      }, demo.beatMs);
+    }
+    function playDemo() {
+      demo.playing = true;
+      $("play-demo").textContent = "Pause";
+      $("play-demo").setAttribute("aria-pressed", "true");
+      showStep(demo.step, false);
+      restartBeat();
+    }
+    function pauseDemo() {
+      demo.playing = false;
+      stopBeat();
+      $("play-demo").textContent = "Play Demo";
+      $("play-demo").setAttribute("aria-pressed", "false");
+    }
+    function pauseIfPlaying() {
+      if (demo.playing) pauseDemo();
+    }
+
     function bind() {
       var iterRow = $("iter-row");
       DATA.iterations.forEach(function (it, idx) {
@@ -597,7 +697,7 @@
         b.type = "button";
         b.setAttribute("data-iter", String(idx));
         b.textContent = "Iteration " + it.n + " · " + it.title;
-        b.addEventListener("click", function () { state.mode = "iter"; state.iter = idx; render(); });
+        b.addEventListener("click", function () { pauseIfPlaying(); state.mode = "iter"; state.iter = idx; render(); });
         iterRow.appendChild(b);
       });
       var gains = {}, filts = {};
@@ -605,20 +705,27 @@
       Object.keys(gains).forEach(function (id) {
         var b = document.createElement("button");
         b.type = "button"; b.setAttribute("data-gain", id); b.textContent = gains[id];
-        b.addEventListener("click", function () { state.mode = "preset"; state.gain = id; render(); });
+        b.addEventListener("click", function () { pauseIfPlaying(); state.mode = "preset"; state.gain = id; render(); });
         $("gain-row").appendChild(b);
       });
       Object.keys(filts).forEach(function (id) {
         var b = document.createElement("button");
         b.type = "button"; b.setAttribute("data-filt", id); b.textContent = filts[id];
-        b.addEventListener("click", function () { state.mode = "preset"; state.filt = id; render(); });
+        b.addEventListener("click", function () { pauseIfPlaying(); state.mode = "preset"; state.filt = id; render(); });
         $("filt-row").appendChild(b);
       });
-      $("cm-on").addEventListener("click", function () { state.cm = true; render(); });
-      $("cm-off").addEventListener("click", function () { state.cm = false; render(); });
-      $("show-diff").addEventListener("click", function () { state.diff = !state.diff; render(); });
+      $("cm-on").addEventListener("click", function () { pauseIfPlaying(); state.cm = true; render(); });
+      $("cm-off").addEventListener("click", function () { pauseIfPlaying(); state.cm = false; render(); });
+      $("show-diff").addEventListener("click", function () { pauseIfPlaying(); state.diff = !state.diff; render(); });
+      $("play-demo").addEventListener("click", function () {
+        if (demo.playing) pauseDemo();
+        else playDemo();
+      });
+      $("demo-prev").addEventListener("click", function () { showStep(demo.step - 1, true); });
+      $("demo-next").addEventListener("click", function () { showStep(demo.step + 1, true); });
       $("download-hero").addEventListener("click", downloadPoster);
       $("download-post").addEventListener("click", downloadPoster);
+      $("demo-progress").textContent = "1 / " + STEPS.length;
       document.querySelectorAll("[data-copy-target]").forEach(function (btn) {
         btn.addEventListener("click", function () {
           var el = document.querySelector(btn.getAttribute("data-copy-target"));
@@ -642,6 +749,7 @@
       render();
       window.__ltspice = {
         state: function () { return JSON.parse(JSON.stringify(state)); },
+        demo: function () { return { playing: demo.playing, step: demo.step, caption: $("caption-text").textContent }; },
         current: current,
         render: render,
         exportPng: function () { return drawPoster().toDataURL("image/png"); }

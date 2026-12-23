@@ -25,7 +25,9 @@ VCC = 1.65
 VEE = -1.65
 AOL = 2.0e5
 VDM = 0.8e-3
+EMG_HZ = 150.0
 VCM60 = 0.08
+VCM120 = 0.035
 
 # Iteration story: baseline misses every spec, then gain/passband, then CMRR + power.
 ITERATIONS = [
@@ -33,7 +35,7 @@ ITERATIONS = [
         "id": "iter1",
         "n": 1,
         "title": "Baseline",
-        "blurb": "Wideband gain, loose resistor match, and milliamp op-amps. The muscle burst is buried in 60 Hz pickup and the rails burn more than 10 mW.",
+        "blurb": "Wideband gain, loose resistor match, and milliamp op-amps. The ~150 Hz muscle burst is buried in 60 Hz mains hum and 120 Hz ballast hum, and the rails burn more than 10 mW.",
         "rg": 1245.0,
         "rhp": 796e3,
         "chp": 100e-9,
@@ -48,7 +50,7 @@ ITERATIONS = [
         "id": "iter2",
         "n": 2,
         "title": "Gain and passband",
-        "blurb": "Rg and the bandpass RC values now hit 20–500 Hz and a gain near 1000. The difference-amp resistors are still 35% off, so 60 Hz CMRR is short of 80 dB, and the op-amps are still high-current.",
+        "blurb": "Rg and the bandpass RC values now hit 20–500 Hz and a gain near 1000. The difference-amp resistors are still 35% off, so 60 Hz and 120 Hz CMRR stay short of 80 dB, and the op-amps are still high-current.",
         "rg": 49.9,
         "rhp": 72.3e3,
         "chp": 100e-9,
@@ -63,7 +65,7 @@ ITERATIONS = [
         "id": "iter3",
         "n": 3,
         "title": "Spec-passing",
-        "blurb": "Matched 0.1% difference-amp resistors lift 60 Hz CMRR, and micropower bias drops the front end under 10 mW. Gain and passband stay inside the limits.",
+        "blurb": "Matched 0.1% difference-amp resistors lift CMRR at both 60 Hz and 120 Hz, and micropower bias drops the front end under 10 mW. Gain and passband stay inside the limits.",
         "rg": 49.9,
         "rhp": 72.3e3,
         "chp": 100e-9,
@@ -163,9 +165,17 @@ Clp lp_in vg {spice_num(p['clp'])}
 
 
 def tran_drive(with_cm: bool) -> str:
-    cm = f"Vcm cm 0 SIN(0 {VCM60} 60)" if with_cm else "Vcm cm 0 0"
-    return f"""* Differential EMG burst, optionally riding on 60 Hz common-mode.
-Bdm dm 0 V = {VDM}*sin(2*3.14159265*92*time)*(1/(1+exp(-80*(time-0.12))))*(1/(1+exp(80*(time-0.42))))*(0.55+0.45*sin(2*3.14159265*7*time))
+    if with_cm:
+        cm = (
+            f"Vcm60 cm60 0 SIN(0 {VCM60} 60)\n"
+            f"Vcm120 cm120 0 SIN(0 {VCM120} 120)\n"
+            "Bcm cm 0 V = V(cm60)+V(cm120)"
+        )
+    else:
+        cm = "Vcm cm 0 0"
+    return f"""* Differential EMG burst near 150 Hz, optionally riding on 60 Hz mains
+* and 120 Hz fluorescent-ballast common-mode hum.
+Bdm dm 0 V = {VDM}*sin(2*3.14159265*{EMG_HZ}*time)*(1/(1+exp(-80*(time-0.12))))*(1/(1+exp(80*(time-0.42))))*(0.55+0.45*sin(2*3.14159265*7*time))
 {cm}
 Binp inp 0 V = V(cm)+0.5*V(dm)
 Binn inn 0 V = V(cm)-0.5*V(dm)
@@ -328,7 +338,7 @@ print i(Vcc) i(Vee)
             f".title tran_{key}\n"
             + circuit_body(p, tran_drive(with_cm))
             + f"""
-.tran 0.5m 0.55 0 0.5m
+.tran 0.25m 0.55 0 0.25m
 .control
 set wr_singlescale
 set wr_vecnames
@@ -351,7 +361,7 @@ wrdata {dat} time v(dm) v(inp) v(out)
             else:
                 continue
             samples.append((t, vdm, vinp, vout))
-        samples = resample(samples, 0.001, 0.55)
+        samples = resample(samples, 0.0005, 0.55)
         trans[key] = {
             "t": [round(s[0], 6) for s in samples],
             "vdm_mV": [round(s[1] * 1e3, 5) for s in samples],
@@ -416,6 +426,9 @@ print frequency vdb(out)
     ad60 = nearest(mag, 60.0)[1]
     acm60 = nearest(acm, 60.0)[1]
     cmrr60 = ad60 - acm60
+    ad120 = nearest(mag, 120.0)[1]
+    acm120 = nearest(acm, 120.0)[1]
+    cmrr120 = ad120 - acm120
 
     ac = {
         "f": [round(r[0], 5) for r in mag],
@@ -430,11 +443,12 @@ print frequency vdb(out)
         "f_lo": f_lo,
         "f_hi": f_hi,
         "cmrr60_db": cmrr60,
+        "cmrr120_db": cmrr120,
         "power_mW": power_w * 1e3,
         "pass": {
             "gain": 800.0 <= gain <= 1200.0,
             "passband": (f_lo is not None and f_hi is not None and 15.0 <= f_lo <= 30.0 and 400.0 <= f_hi <= 650.0),
-            "cmrr": cmrr60 >= 80.0,
+            "cmrr": cmrr60 >= 80.0 and cmrr120 >= 80.0,
             "power": power_w * 1e3 < 10.0,
         },
     }
@@ -491,12 +505,14 @@ def main() -> None:
                 "gain": "800–1200 V/V",
                 "passband": "20–500 Hz (−3 dB within 15–30 Hz and 400–650 Hz)",
                 "cmrr60": "≥ 80 dB at 60 Hz",
+                "cmrr120": "≥ 80 dB at 120 Hz",
                 "power": "< 10 mW",
             },
             "stimulus": {
                 "emg_peak_mV": VDM * 1e3,
-                "emg_hz": 92,
+                "emg_hz": EMG_HZ,
                 "cm60_mV": VCM60 * 1e3,
+                "cm120_mV": VCM120 * 1e3,
                 "supplies_V": [VEE, VCC],
             },
         },
@@ -525,7 +541,7 @@ def main() -> None:
             s = case["specs"]
             print(
                 f"  gain={s['gain']:.1f}  flo={s['f_lo']:.1f}  fhi={s['f_hi']:.1f}  "
-                f"cmrr={s['cmrr60_db']:.1f} dB  P={s['power_mW']:.2f} mW  pass={s['pass']}",
+                f"cmrr60={s['cmrr60_db']:.1f} dB  cmrr120={s['cmrr120_db']:.1f} dB  P={s['power_mW']:.2f} mW  pass={s['pass']}",
                 flush=True,
             )
 
@@ -552,7 +568,7 @@ def main() -> None:
                 s = case["specs"]
                 print(
                     f"  gain={s['gain']:.1f}  flo={s['f_lo']:.1f}  fhi={s['f_hi']:.1f}  "
-                    f"cmrr={s['cmrr60_db']:.1f} dB  P={s['power_mW']:.2f} mW",
+                    f"cmrr60={s['cmrr60_db']:.1f} dB  cmrr120={s['cmrr120_db']:.1f} dB  P={s['power_mW']:.2f} mW",
                     flush=True,
                 )
 

@@ -22,11 +22,15 @@ assert(/ngspice/i.test(data.meta.simulator), "metadata names ngspice");
 
 const [i1, i2, i3] = data.iterations;
 assert(i1.specs.pass.gain === false && i1.specs.pass.power === false, "iteration 1 fails gain and power");
-assert(i1.specs.cmrr60_db < 80, "iteration 1 CMRR below 80 dB");
+assert(i1.specs.cmrr60_db < 80 && i1.specs.cmrr120_db < 80, "iteration 1 CMRR below 80 dB at 60 Hz and 120 Hz");
 assert(i2.specs.pass.gain === true && i2.specs.pass.passband === true, "iteration 2 hits gain and passband");
+assert(i2.specs.cmrr60_db < 80 && i2.specs.cmrr120_db < 80, "iteration 2 CMRR still fails at 60 Hz and 120 Hz");
 assert(i2.specs.pass.power === false, "iteration 2 still over the power budget");
 assert(i3.specs.all_pass === true, "iteration 3 passes every spec");
+assert(i3.specs.cmrr60_db >= 80 && i3.specs.cmrr120_db >= 80, "iteration 3 CMRR passes at 60 Hz and 120 Hz");
 assert(i3.specs.power_mW < 10, "iteration 3 power under 10 mW");
+assert(data.meta.stimulus.emg_hz === 150, "EMG burst is centered at 150 Hz");
+assert(data.meta.stimulus.cm120_mV > 0, "stimulus includes 120 Hz ballast hum");
 assert(i3.tran.cm.t.length === i3.tran.clean.t.length, "transient grids line up");
 assert(i3.ac.f[0] <= 1.01 && i3.ac.f[i3.ac.f.length - 1] >= 9990, "AC sweep covers 1 Hz to 10 kHz");
 
@@ -35,6 +39,7 @@ for (const it of data.iterations) {
   assert(fs.existsSync(net), "netlist exists: " + it.netlist_file);
   const txt = fs.readFileSync(net, "utf8");
   assert(txt.includes("XU1") && txt.includes(".tran"), it.id + " netlist has the IA and a transient");
+  assert(txt.includes("150") && txt.includes("120"), it.id + " netlist has 150 Hz EMG and 120 Hz ballast hum");
 }
 
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
@@ -42,6 +47,8 @@ assert(html.includes("Download Post Image"), "page has a post-image download");
 assert(html.includes("ngspice"), "page is transparent about ngspice");
 assert(html.includes("My Results"), "page has a My Results section");
 assert(html.includes("LTspice 26.1.1"), "page names the LTspice MCP versions");
+assert(html.includes("Play Demo"), "page has a Play Demo button");
+assert(html.includes("120 Hz"), "page explains 120 Hz ballast hum");
 
 if (process.exitCode) {
   console.error("sim-data tests failed");
