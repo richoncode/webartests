@@ -38,7 +38,9 @@
     }
     .caption .k { display: block; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #5b9bd5; margin-bottom: 4px; }
     .caption p { margin: 0; color: #e6edf5; font-size: 14.5px; line-height: 1.5; max-width: none; }
-    .panel-card.demo-focus, canvas.plot.demo-focus, #schematic.demo-focus { outline: 2px solid #f0a040; outline-offset: 2px; }
+    .panel-card.demo-focus, canvas.plot.demo-focus, #schematic.demo-focus, .spec.demo-focus, button.demo-focus { outline: 2px solid #f0a040; outline-offset: 2px; }
+    #schematic .sch-glow { filter: drop-shadow(0 0 5px #f0a040); }
+    #schematic .sch-glow rect, #schematic .sch-glow polygon, #schematic .sch-glow circle { stroke: #ffd27a; stroke-width: 2.8; }
     .caption[hidden] { display: none; }
 
     body.demo-active { padding-top: var(--demo-dock-h, 0px); }
@@ -159,7 +161,7 @@
         <button type="button" class="primary" id="play-demo">Play Demo</button>
         <button type="button" id="demo-prev" aria-label="Previous demo step">Prev</button>
         <button type="button" id="demo-next" aria-label="Next demo step">Next</button>
-        <span class="demo-progress" id="demo-progress">1 / 5</span>
+        <span class="demo-progress" id="demo-progress">1 / 12</span>
         <button type="button" id="download-hero">Download Post Image</button>
       </div>
     </div>
@@ -168,7 +170,7 @@
         <button type="button" class="primary" id="dock-play">Pause</button>
         <button type="button" id="dock-prev" aria-label="Previous demo step">Prev</button>
         <button type="button" id="dock-next" aria-label="Next demo step">Next</button>
-        <span class="demo-progress" id="dock-progress">1 / 5</span>
+        <span class="demo-progress" id="dock-progress">1 / 12</span>
         <button type="button" id="dock-exit">Exit</button>
       </div>
       <div class="caption" id="caption">
@@ -362,47 +364,56 @@
 
     function drawSchematic(cur) {
       var t = tunedSet(cur);
+      var glow = {};
+      (demo && demo.glow ? demo.glow : []).forEach(function (id) { glow[id] = true; });
       function hi(name) { return t[name] ? "#f0a040" : "#8aa0b8"; }
       function ohm(v) { return v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 1 : 2) + "k" : v.toFixed(1); }
+      function grp(id) { return '<g id="' + id + '"' + (glow[id] ? ' class="sch-glow"' : "") + ">"; }
       var rg = cur.params.rg;
+      var r3b = cur.params.r3b;
+      var mismatch = ((cur.params.r3m - 1) * 100).toFixed(1);
+      var iq = (cur.params.iq * 1e6).toFixed(0);
+      var wide = cur.params.rhp > 200000;
       var svg = [];
       svg.push('<rect x="0" y="0" width="760" height="460" fill="#111"/>');
-      svg.push('<text x="20" y="28" fill="#5b9bd5" font-size="13" font-weight="700">Electrodes → 3-op-amp IA → 20–500 Hz bandpass</text>');
+      svg.push('<text x="20" y="28" fill="#5b9bd5" font-size="13" font-weight="700">Electrodes → 3-op-amp IA → ' + (wide ? "wide RC filter" : "20–500 Hz bandpass") + "</text>");
 
-      // inputs
+      svg.push(grp("sch-input"));
       svg.push('<circle cx="34" cy="118" r="8" fill="none" stroke="#5b9bd5" stroke-width="1.6"/>');
       svg.push('<circle cx="34" cy="248" r="8" fill="none" stroke="#5b9bd5" stroke-width="1.6"/>');
       svg.push('<text x="18" y="104" fill="#9aa7b8" font-size="12">IN+</text>');
       svg.push('<text x="18" y="274" fill="#9aa7b8" font-size="12">IN−</text>');
       svg.push('<path d="M42 118 H78" stroke="#8aa0b8" fill="none" stroke-width="1.6"/>');
       svg.push('<path d="M42 248 H78" stroke="#8aa0b8" fill="none" stroke-width="1.6"/>');
-
-      // U1 / U2
       svg.push('<polygon points="78,92 78,144 128,118" fill="#161616" stroke="#5b9bd5" stroke-width="1.6"/>');
       svg.push('<polygon points="78,222 78,274 128,248" fill="#161616" stroke="#5b9bd5" stroke-width="1.6"/>');
       svg.push('<text x="90" y="122" fill="#fff" font-size="12">U1</text>');
       svg.push('<text x="90" y="252" fill="#fff" font-size="12">U2</text>');
+      svg.push("</g>");
 
-      // feedback and Rg
       svg.push('<path d="M128 118 H168 V78 H214" stroke="#8aa0b8" fill="none" stroke-width="1.6"/>');
       svg.push('<path d="M128 248 H168 V288 H214" stroke="#8aa0b8" fill="none" stroke-width="1.6"/>');
       svg.push('<path d="M168 118 V248" stroke="#8aa0b8" fill="none" stroke-width="1.6"/>');
+      svg.push(grp("sch-rg"));
       svg.push('<rect x="176" y="164" width="70" height="36" rx="6" fill="#161616" stroke="' + hi("Rg") + '" stroke-width="1.8"/>');
       svg.push('<text x="196" y="180" fill="' + hi("Rg") + '" font-size="12" font-weight="700">Rg</text>');
       svg.push('<text x="186" y="194" fill="' + hi("Rg") + '" font-size="11">' + ohm(rg) + "Ω</text>");
+      svg.push("</g>");
       svg.push('<text x="214" y="70" fill="#9aa7b8" font-size="12">R1a 24.9k</text>');
       svg.push('<text x="214" y="308" fill="#9aa7b8" font-size="12">R1b 24.9k</text>');
 
-      // difference amp
+      svg.push(grp("sch-diff"));
       svg.push('<path d="M214 78 H268 V150 H292" stroke="#8aa0b8" fill="none" stroke-width="1.6"/>');
       svg.push('<path d="M214 288 H268 V186 H292" stroke="#8aa0b8" fill="none" stroke-width="1.6"/>');
       svg.push('<text x="230" y="142" fill="#9aa7b8" font-size="12">R2</text>');
-      svg.push('<text x="214" y="232" fill="' + hi("R3b") + '" font-size="12">R3 / R3b</text>');
+      svg.push('<text x="214" y="232" fill="' + hi("R3b") + '" font-size="12">R3b ' + ohm(r3b) + "Ω</text>");
+      svg.push('<text x="214" y="246" fill="' + hi("R3b") + '" font-size="11">' + mismatch + "% off</text>");
       svg.push('<polygon points="292,142 292,194 348,168" fill="#161616" stroke="#5b9bd5" stroke-width="1.6"/>');
       svg.push('<text x="304" y="172" fill="#fff" font-size="12">U3</text>');
       svg.push('<path d="M348 168 H384" stroke="#8aa0b8" fill="none" stroke-width="1.6"/>');
+      svg.push("</g>");
 
-      // high-pass
+      svg.push(grp("sch-filter"));
       svg.push('<rect x="384" y="152" width="52" height="32" rx="5" fill="#161616" stroke="' + hi("Chp") + '" stroke-width="1.8"/>');
       svg.push('<text x="394" y="172" fill="' + hi("Chp") + '" font-size="12">Chp</text>');
       svg.push('<path d="M436 168 H468" stroke="#8aa0b8" fill="none" stroke-width="1.6"/>');
@@ -413,8 +424,6 @@
       svg.push('<polygon points="500,142 500,194 556,168" fill="#161616" stroke="#5b9bd5" stroke-width="1.6"/>');
       svg.push('<text x="512" y="172" fill="#fff" font-size="12">U4</text>');
       svg.push('<path d="M556 168 H588" stroke="#8aa0b8" fill="none" stroke-width="1.6"/>');
-
-      // low-pass
       svg.push('<rect x="588" y="152" width="52" height="32" rx="5" fill="#161616" stroke="' + hi("Rlp") + '" stroke-width="1.8"/>');
       svg.push('<text x="598" y="172" fill="' + hi("Rlp") + '" font-size="12">Rlp</text>');
       svg.push('<path d="M640 168 H668" stroke="#8aa0b8" fill="none" stroke-width="1.6"/>');
@@ -426,10 +435,13 @@
       svg.push('<text x="702" y="172" fill="#fff" font-size="12">U5</text>');
       svg.push('<path d="M736 168 H752" stroke="#4caf50" fill="none" stroke-width="1.8"/>');
       svg.push('<text x="708" y="128" fill="#4caf50" font-size="12">OUT</text>');
+      svg.push("</g>");
 
-      svg.push('<text x="20" y="360" fill="#9aa7b8" font-size="13">Iq ' + (cur.params.iq * 1e6).toFixed(0) + " µA   ·   R3b mismatch " + ((cur.params.r3m - 1) * 100).toFixed(1) + "%</text>");
+      svg.push(grp("sch-iq"));
+      svg.push('<text x="20" y="360" fill="#9aa7b8" font-size="13">Iq ' + iq + " µA per op-amp   ·   R3b " + ohm(r3b) + "Ω, " + mismatch + "% off</text>");
       svg.push('<text x="20" y="384" fill="#9aa7b8" font-size="13">Rhp ' + (cur.params.rhp / 1000).toFixed(1) + " kΩ   ·   Rlp " + (cur.params.rlp / 1000).toFixed(1) + " kΩ   ·   supplies ±1.65 V</text>");
-      svg.push('<text x="20" y="416" fill="#666" font-size="12">Orange marks the parts this step is allowed to change.</text>');
+      svg.push("</g>");
+      svg.push('<text x="20" y="416" fill="#666" font-size="12">Orange marks the parts this iteration changed. Glow marks the block being explained.</text>');
       svg.push('<text x="20" y="438" fill="#555" font-size="12">U1–U3 instrumentation amplifier · U4 high-pass buffer · U5 low-pass buffer</text>');
       $("schematic").innerHTML = svg.join("");
     }
@@ -686,54 +698,76 @@
           step: i + 1,
           title: step.k,
           words: words,
-          beats: step.beats.length,
+          beats: 1,
           durationMs: beatDurationMs(step),
-          durationSec: +(beatDurationMs(step) / 1000).toFixed(2)
+          durationSec: +(beatDurationMs(step) / 1000).toFixed(2),
+          hand: step.hand || step.target
         };
       });
     }
+    function iterApply(n) {
+      return function () { state.mode = "iter"; state.iter = n; state.cm = true; state.diff = false; };
+    }
     var STEPS = [
       {
-        k: "Step 1 · The problem",
+        k: "Beat 1 · The problem",
         text: "Microvolt EMG muscle bursts peak around 150 Hz, buried under 60 Hz mains hum and 120 Hz fluorescent ballast hum. The ballast tone sits right next to the muscle signal, so a bandpass filter cannot cut it without chewing up the EMG.",
-        apply: function () { state.mode = "iter"; state.iter = 0; state.cm = true; state.diff = false; },
-        beats: [{ target: "plot-in", focus: ["plot-in"] }]
+        apply: iterApply(0), target: "plot-in", hand: "plot-in", focus: ["plot-in"], glow: []
       },
       {
-        k: "Step 2 · Iteration 1 fails",
-        text: "The baseline schematic is uncompensated. Gain is too low, CMRR is too weak so 60 Hz and 120 Hz hum swamp the output, and power is over the 10 mW budget.",
-        apply: function () { state.mode = "iter"; state.iter = 0; state.cm = true; state.diff = false; },
-        beats: [
-          { target: "badges", focus: ["badges"] },
-          { target: "plot-out", focus: ["plot-out", "schematic"] }
-        ]
+        k: "Beat 2 · Iteration 1 input stage and Rg",
+        text: "Iteration 1 is a 3-op-amp instrumentation amplifier. U1 and U2 buffer the electrodes, and Rg = 1.245 kΩ sets a low gain of about 45 V/V, far below the 800–1200 V/V window.",
+        apply: iterApply(0), target: "schematic-card", hand: "sch-rg", focus: ["schematic"], glow: ["sch-input", "sch-rg"]
       },
       {
-        k: "Step 3 · Gain and passband fixed",
-        text: "Iteration 2 highlights Rg and the bandpass RC parts. Gain and the 20–500 Hz passband now pass on the Bode plot, but CMRR and 19.8 mW power still fail, so the agent keeps iterating.",
-        apply: function () { state.mode = "iter"; state.iter = 1; state.cm = true; state.diff = false; },
-        beats: [
-          { target: "schematic", focus: ["schematic"] },
-          { target: "plot-bode", focus: ["plot-bode"] }
-        ]
+        k: "Beat 3 · Iteration 1 mismatched bridge",
+        text: "The difference amplifier uses R3b mismatched by 50%. Common-mode rejection is only 47 dB, so 60 Hz mains and 120 Hz ballast hum leak through and swamp the 150 Hz EMG burst.",
+        apply: iterApply(0), target: "schematic-card", hand: "sch-diff", focus: ["schematic"], glow: ["sch-diff"]
       },
       {
-        k: "Step 4 · All specs pass",
-        text: "Iteration 3 matches R3b to 0.1% and drops quiescent current Iq to 80 µA. CMRR jumps well above 80 dB at both 60 Hz and 120 Hz, power drops under 10 mW, and the clean EMG burst pops out of the interference.",
-        apply: function () { state.mode = "iter"; state.iter = 2; state.cm = true; state.diff = false; },
-        beats: [
-          { target: "badges", focus: ["badges"] },
-          { target: "plot-out", focus: ["plot-out"] }
-        ]
+        k: "Beat 4 · Iteration 1 wide filter and Iq",
+        text: "The RC filter is wide open, about 2 Hz to 4 kHz, and each op-amp draws 1.2 mA. The front end burns 19.8 mW, over the 10 mW budget.",
+        apply: iterApply(0), target: "schematic-card", hand: "sch-filter", focus: ["schematic"], glow: ["sch-filter", "sch-iq"]
       },
       {
-        k: "Step 5 · The MCP takeaway",
+        k: "Beat 5 · Iteration 1 result",
+        text: "The baseline output still carries the hum. Gain, passband, CMRR, and power all fail on this schematic.",
+        apply: iterApply(0), target: "plot-out", hand: "plot-out", focus: ["plot-out", "badges"], glow: []
+      },
+      {
+        k: "Beat 6 · Iteration 2 Rg and bandpass",
+        text: "Iteration 2 drops Rg to 49.9 Ω and tightens Rhp and Rlp onto about 20–500 Hz. Gain rises to about 1026 V/V and the passband now passes.",
+        apply: iterApply(1), target: "schematic-card", hand: "sch-rg", focus: ["schematic"], glow: ["sch-rg", "sch-filter"]
+      },
+      {
+        k: "Beat 7 · Iteration 2 still mismatched",
+        text: "R3b is still 35% off, so CMRR is only 77 dB. The op-amps still draw 1.2 mA, so power stays at 19.8 mW. Both of those specs still fail.",
+        apply: iterApply(1), target: "schematic-card", hand: "sch-diff", focus: ["schematic"], glow: ["sch-diff", "sch-iq"]
+      },
+      {
+        k: "Beat 8 · Iteration 2 result",
+        text: "The Bode plot now shows the tightened passband, but the CMRR and power badges stay red, so the agent keeps iterating.",
+        apply: iterApply(1), target: "plot-bode", hand: "plot-bode", focus: ["plot-bode", "badges"], glow: []
+      },
+      {
+        k: "Beat 9 · Iteration 3 matched R3b",
+        text: "Iteration 3 matches R3b to 0.1%. CMRR jumps to 126 dB at both 60 Hz and 120 Hz, so the mains and ballast hum no longer ride on the muscle burst.",
+        apply: iterApply(2), target: "schematic-card", hand: "sch-diff", focus: ["schematic"], glow: ["sch-diff"]
+      },
+      {
+        k: "Beat 10 · Iteration 3 micropower stages",
+        text: "The five op-amps now draw 80 µA each. Total power falls to 1.32 mW, while gain stays near 952 V/V and the passband stays on 20–500 Hz.",
+        apply: iterApply(2), target: "schematic-card", hand: "sch-iq", focus: ["schematic"], glow: ["sch-iq", "sch-input"]
+      },
+      {
+        k: "Beat 11 · Iteration 3 result",
+        text: "All four badges pass, and the clean EMG burst pops out of the interference.",
+        apply: iterApply(2), target: "plot-out", hand: "plot-out", focus: ["plot-out", "badges"], glow: []
+      },
+      {
+        k: "Beat 12 · The MCP takeaway",
         text: "The human sets the engineering limits, the agent tunes component values through LTspice MCP, and SPICE deterministically checks every try. Toggle the interference, try a gain or filter preset, or inspect the netlist diff.",
-        apply: function () { state.mode = "iter"; state.iter = 2; state.cm = true; state.diff = false; },
-        beats: [
-          { target: "cm-on", focus: ["cm-on"] },
-          { target: "show-diff", focus: ["show-diff"] }
-        ]
+        apply: iterApply(2), target: "show-diff", hand: "show-diff", focus: ["show-diff", "cm-on"], glow: []
       }
     ];
 
@@ -785,6 +819,7 @@
         hand.classList.add("tap");
       }
       demo.handTarget = el.id || null;
+      demo.handBox = { left: r.left, top: r.top, width: r.width, height: r.height };
     }
     function waitForScrollSettle(done) {
       var last = window.scrollY, stable = 0, tries = 0;
@@ -797,7 +832,7 @@
       }
       setTimeout(tick, 40);
     }
-    function scrollToTarget(el, tap) {
+    function scrollToTarget(el, tap, handEl) {
       if (!el) return;
       demo.programmaticScroll = true;
       var pad = dockHeight() + 12;
@@ -807,18 +842,18 @@
       window.scrollTo({ top: Math.max(0, top), behavior: reduced ? "auto" : "smooth" });
       waitForScrollSettle(function () {
         demo.programmaticScroll = false;
-        placeHand(el, tap);
+        placeHand(handEl || el, tap);
       });
     }
     function currentBeat() {
-      var step = STEPS[demo.step];
-      return step.beats[Math.min(demo.beat, step.beats.length - 1)];
+      return STEPS[demo.step];
     }
-    function showStep(i, fromUser, beatIndex) {
+    function showStep(i, fromUser) {
       demo.step = Math.max(0, Math.min(STEPS.length - 1, i));
+      demo.beat = 0;
       var step = STEPS[demo.step];
-      demo.beat = beatIndex == null ? 0 : Math.max(0, Math.min(step.beats.length - 1, beatIndex));
       step.apply();
+      demo.glow = step.glow || [];
       showDock();
       $("caption-k").textContent = step.k;
       $("caption-text").textContent = step.text;
@@ -827,13 +862,14 @@
       $("dock-progress").textContent = prog;
       render();
       clearFocus();
-      var beat = currentBeat();
-      (beat.focus || []).forEach(function (id) {
+      (step.focus || []).forEach(function (id) {
         var el = $(id);
         if (el) el.classList.add("demo-focus");
       });
       syncDockPad();
-      scrollToTarget($(beat.target), true);
+      var scrollEl = $(step.target);
+      var handEl = $(step.hand || step.target);
+      scrollToTarget(scrollEl, true, handEl);
       if (fromUser) restartBeat();
     }
     function setMeter(frac) {
@@ -851,15 +887,9 @@
       if (elapsed < demo.beatMs) demo.raf = requestAnimationFrame(tickMeter);
     }
     function advanceBeat() {
-      var step = STEPS[demo.step];
       demo.elapsedMs = 0;
-      if (demo.beat < step.beats.length - 1) {
-        showStep(demo.step, false, demo.beat + 1);
-        restartBeat(true);
-        return;
-      }
       if (demo.step >= STEPS.length - 1) { pauseDemo(); setMeter(1); return; }
-      showStep(demo.step + 1, false, 0);
+      showStep(demo.step + 1, false);
       restartBeat(true);
     }
     function restartBeat(reset) {
@@ -899,6 +929,7 @@
       demo.step = 0;
       demo.beat = 0;
       demo.elapsedMs = 0;
+      demo.glow = [];
       document.body.classList.remove("demo-active");
       $("demo-dock").hidden = true;
       hideHand();

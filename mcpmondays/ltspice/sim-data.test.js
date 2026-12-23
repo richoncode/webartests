@@ -54,6 +54,9 @@ assert(html.includes('id="demo-hand"'), "page has a demo hand pointer");
 assert(html.includes("READ_MS_PER_WORD = 430"), "demo pace uses casual reading speed");
 assert(html.includes("BEAT_FLOOR_MS = 8000"), "demo beats have an 8 second floor");
 assert(html.includes('id="demo-meter-fill"'), "demo progress meter is present");
+assert(html.includes("sch-rg") && html.includes("sch-diff") && html.includes("sch-filter"), "schematic exposes glow groups for Rg, R3b, and the filter");
+assert(html.includes("Beat 2 · Iteration 1 input stage and Rg"), "demo walks through the iteration 1 schematic");
+assert(html.includes("Beat 9 · Iteration 3 matched R3b"), "demo walks through the iteration 3 schematic");
 
 if (process.exitCode) {
   console.error("sim-data tests failed");
