@@ -49,6 +49,8 @@ assert(html.includes("My Results"), "page has a My Results section");
 assert(html.includes("LTspice 26.1.1"), "page names the LTspice MCP versions");
 assert(html.includes("Play Demo"), "page has a Play Demo button");
 assert(html.includes("120 Hz"), "page explains 120 Hz ballast hum");
+assert(html.includes('id="demo-dock"'), "page has a frozen demo caption dock");
+assert(html.includes('id="demo-hand"'), "page has a demo hand pointer");
 
 if (process.exitCode) {
   console.error("sim-data tests failed");
