@@ -41,6 +41,39 @@
     .panel-card.demo-focus, canvas.plot.demo-focus, #schematic.demo-focus { outline: 2px solid #f0a040; outline-offset: 2px; }
     .caption[hidden] { display: none; }
 
+    body.demo-active { padding-top: var(--demo-dock-h, 0px); }
+    .demo-dock {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
+      background: rgba(10, 12, 16, 0.96);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid #2a3a4e;
+      padding: max(8px, env(safe-area-inset-top)) 12px 10px;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.35);
+    }
+    .demo-dock[hidden] { display: none; }
+    .demo-dock-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+    .demo-dock-bar button { min-height: 34px; border-radius: 999px; padding: 4px 12px; font-size: 12.5px; }
+    .demo-dock .caption { margin: 0; min-height: 0; padding: 8px 10px; border-radius: 10px; }
+    .demo-dock .caption p { font-size: 13.5px; line-height: 1.4; }
+    #demo-hand {
+      position: fixed; z-index: 1001; pointer-events: none;
+      width: 58px; height: 58px; left: 0; top: 0;
+      opacity: 0; transform: translate(-18px, -8px);
+      transition: left 0.5s ease, top 0.5s ease, opacity 0.2s ease;
+      filter: drop-shadow(0 2px 4px rgba(0,0,0,0.65));
+    }
+    #demo-hand.on { opacity: 1; }
+    #demo-hand .ring {
+      position: absolute; left: 10px; top: 34px; width: 18px; height: 18px;
+      border: 2px solid #f0a040; border-radius: 50%;
+      opacity: 0; transform: scale(0.4);
+    }
+    #demo-hand.tap .ring { animation: tap-ring 0.55s ease-out; }
+    @keyframes tap-ring {
+      0% { opacity: 0.95; transform: scale(0.35); }
+      100% { opacity: 0; transform: scale(2.1); }
+    }
+
     .stage { display: grid; grid-template-columns: minmax(280px, 1.05fr) minmax(280px, 1fr); gap: 14px; margin-top: 16px; }
     .panel-card { background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 16px; padding: 14px; min-width: 0; }
     .panel-card h2 { font-size: 13px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #888; margin: 0 0 8px; }
@@ -101,6 +134,11 @@
       canvas.plot { height: 150px; }
       .hero-actions { margin-left: 0; width: 100%; }
       .caption p { font-size: 14px; }
+      .demo-dock { padding: max(6px, env(safe-area-inset-top)) 8px 8px; }
+      .demo-dock-bar button { min-height: 32px; padding: 3px 10px; font-size: 12px; }
+      .demo-dock .caption { padding: 7px 8px; }
+      .demo-dock .caption p { font-size: 12.5px; line-height: 1.35; }
+      #demo-hand { width: 50px; height: 50px; }
       .sheet { padding: 36px 16px 70px; }
       .spec { min-width: calc(50% - 8px); flex: 1; }
     }
@@ -123,13 +161,28 @@
         <button type="button" id="download-hero">Download Post Image</button>
       </div>
     </div>
-    <div class="caption" id="caption" hidden>
-      <span class="k" id="caption-k">Guided demo</span>
-      <p id="caption-text"></p>
+    <div class="demo-dock" id="demo-dock" hidden>
+      <div class="demo-dock-bar">
+        <button type="button" class="primary" id="dock-play">Pause</button>
+        <button type="button" id="dock-prev" aria-label="Previous demo step">Prev</button>
+        <button type="button" id="dock-next" aria-label="Next demo step">Next</button>
+        <span class="demo-progress" id="dock-progress">1 / 5</span>
+        <button type="button" id="dock-exit">Exit</button>
+      </div>
+      <div class="caption" id="caption">
+        <span class="k" id="caption-k">Guided demo</span>
+        <p id="caption-text"></p>
+      </div>
+    </div>
+    <div id="demo-hand" hidden aria-hidden="true">
+      <svg viewBox="0 0 64 64" width="58" height="58">
+        <path d="M28 6c2.4 0 4.2 1.9 4.2 4.3v16.2l2.2-2.4c1.5-1.6 4-1.6 5.5 0 1.2 1.3 1.3 3.3.3 4.7l-1.3 1.8 2.4-1.5c1.8-1.1 4.1-.5 5.1 1.3.9 1.6.4 3.6-1.1 4.6l-8.8 5.6c-2.4 1.5-5.4 1.8-8.1.8L18 38.2c-2.3-.9-3.6-3.3-3.1-5.7l2.2-10.4c.4-1.9 2.1-3.2 4-3.2 1.2 0 2.3.5 3 1.4V10.3C24.1 7.9 26 6 28 6z" fill="#fff" stroke="#111" stroke-width="2.2" stroke-linejoin="round"/>
+      </svg>
+      <span class="ring"></span>
     </div>
 
     <div class="stage">
-      <div class="panel-card">
+      <div class="panel-card" id="schematic-card">
         <h2>3-op-amp IA + bandpass</h2>
         <svg id="schematic" viewBox="0 0 760 460" role="img" aria-label="Instrumentation amplifier schematic. Highlighted parts are the ones the agent tunes."></svg>
       </div>
@@ -608,57 +661,152 @@
       $("post-preview").src = a.href;
     }
 
-    var demo = { playing: false, step: 0, timer: null, beatMs: 6000 };
+    var demo = {
+      playing: false, active: false, step: 0, beat: 0,
+      timer: null, beatMs: 3000, programmaticScroll: false, handTarget: null
+    };
     var STEPS = [
       {
         k: "Step 1 · The problem",
         text: "Microvolt EMG muscle bursts peak around 150 Hz, buried under 60 Hz mains hum and 120 Hz fluorescent ballast hum. The ballast tone sits right next to the muscle signal, so a bandpass filter cannot cut it without chewing up the EMG.",
         apply: function () { state.mode = "iter"; state.iter = 0; state.cm = true; state.diff = false; },
-        focus: ["plot-in", "schematic"]
+        beats: [{ target: "plot-in", focus: ["plot-in"] }]
       },
       {
         k: "Step 2 · Iteration 1 fails",
         text: "The baseline schematic is uncompensated. Gain is too low, CMRR is too weak so 60 Hz and 120 Hz hum swamp the output, and power is over the 10 mW budget.",
         apply: function () { state.mode = "iter"; state.iter = 0; state.cm = true; state.diff = false; },
-        focus: ["schematic", "plot-out"]
+        beats: [
+          { target: "badges", focus: ["badges"] },
+          { target: "plot-out", focus: ["plot-out", "schematic"] }
+        ]
       },
       {
         k: "Step 3 · Gain and passband fixed",
         text: "Iteration 2 highlights Rg and the bandpass RC parts. Gain and the 20–500 Hz passband now pass on the Bode plot, but CMRR and 19.8 mW power still fail, so the agent keeps iterating.",
         apply: function () { state.mode = "iter"; state.iter = 1; state.cm = true; state.diff = false; },
-        focus: ["schematic", "plot-bode"]
+        beats: [
+          { target: "schematic", focus: ["schematic"] },
+          { target: "plot-bode", focus: ["plot-bode"] }
+        ]
       },
       {
         k: "Step 4 · All specs pass",
         text: "Iteration 3 matches R3b to 0.1% and drops quiescent current Iq to 80 µA. CMRR jumps well above 80 dB at both 60 Hz and 120 Hz, power drops under 10 mW, and the clean EMG burst pops out of the interference.",
         apply: function () { state.mode = "iter"; state.iter = 2; state.cm = true; state.diff = false; },
-        focus: ["schematic", "plot-out"]
+        beats: [
+          { target: "badges", focus: ["badges"] },
+          { target: "plot-out", focus: ["plot-out"] }
+        ]
       },
       {
         k: "Step 5 · The MCP takeaway",
         text: "The human sets the engineering limits, the agent tunes component values through LTspice MCP, and SPICE deterministically checks every try. Toggle the interference, try a gain or filter preset, or inspect the netlist diff.",
         apply: function () { state.mode = "iter"; state.iter = 2; state.cm = true; state.diff = false; },
-        focus: []
+        beats: [
+          { target: "cm-on", focus: ["cm-on"] },
+          { target: "show-diff", focus: ["show-diff"] }
+        ]
       }
     ];
 
     function clearFocus() {
       document.querySelectorAll(".demo-focus").forEach(function (el) { el.classList.remove("demo-focus"); });
     }
-    function showStep(i, fromUser) {
+    function dockHeight() {
+      var dock = $("demo-dock");
+      return dock && !dock.hidden ? dock.offsetHeight : 0;
+    }
+    function syncDockPad() {
+      var h = dockHeight();
+      document.documentElement.style.setProperty("--demo-dock-h", h ? (h + 12) + "px" : "0px");
+    }
+    function setPlayLabels() {
+      var label = demo.playing ? "Pause" : "Play Demo";
+      $("play-demo").textContent = label;
+      $("play-demo").setAttribute("aria-pressed", demo.playing ? "true" : "false");
+      if ($("dock-play")) {
+        $("dock-play").textContent = demo.playing ? "Pause" : "Play";
+        $("dock-play").setAttribute("aria-pressed", demo.playing ? "true" : "false");
+      }
+    }
+    function showDock() {
+      demo.active = true;
+      document.body.classList.add("demo-active");
+      $("demo-dock").hidden = false;
+      $("demo-hand").hidden = false;
+      syncDockPad();
+    }
+    function hideHand() {
+      demo.handTarget = null;
+      $("demo-hand").classList.remove("on", "tap");
+      $("demo-hand").hidden = true;
+    }
+    function placeHand(el, tap) {
+      if (!el || !demo.active) return;
+      var hand = $("demo-hand");
+      var r = el.getBoundingClientRect();
+      var x = Math.min(window.innerWidth - 64, Math.max(8, r.left + r.width * 0.62));
+      var y = Math.min(window.innerHeight - 64, Math.max(dockHeight() + 8, r.top + r.height * 0.42));
+      hand.hidden = false;
+      hand.style.left = x + "px";
+      hand.style.top = y + "px";
+      hand.classList.add("on");
+      if (tap) {
+        hand.classList.remove("tap");
+        void hand.offsetWidth;
+        hand.classList.add("tap");
+      }
+      demo.handTarget = el.id || null;
+    }
+    function waitForScrollSettle(done) {
+      var last = window.scrollY, stable = 0, tries = 0;
+      function tick() {
+        tries++;
+        if (Math.abs(window.scrollY - last) < 1) stable++;
+        else { stable = 0; last = window.scrollY; }
+        if (stable >= 3 || tries > 40) { done(); return; }
+        setTimeout(tick, 40);
+      }
+      setTimeout(tick, 40);
+    }
+    function scrollToTarget(el, tap) {
+      if (!el) return;
+      demo.programmaticScroll = true;
+      var pad = dockHeight() + 12;
+      var rect = el.getBoundingClientRect();
+      var top = window.scrollY + rect.top - pad;
+      var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.scrollTo({ top: Math.max(0, top), behavior: reduced ? "auto" : "smooth" });
+      waitForScrollSettle(function () {
+        demo.programmaticScroll = false;
+        placeHand(el, tap);
+      });
+    }
+    function currentBeat() {
+      var step = STEPS[demo.step];
+      return step.beats[Math.min(demo.beat, step.beats.length - 1)];
+    }
+    function showStep(i, fromUser, beatIndex) {
       demo.step = Math.max(0, Math.min(STEPS.length - 1, i));
       var step = STEPS[demo.step];
+      demo.beat = beatIndex == null ? 0 : Math.max(0, Math.min(step.beats.length - 1, beatIndex));
       step.apply();
-      $("caption").hidden = false;
+      showDock();
       $("caption-k").textContent = step.k;
       $("caption-text").textContent = step.text;
-      $("demo-progress").textContent = (demo.step + 1) + " / " + STEPS.length;
+      var prog = (demo.step + 1) + " / " + STEPS.length;
+      $("demo-progress").textContent = prog;
+      $("dock-progress").textContent = prog;
       render();
       clearFocus();
-      step.focus.forEach(function (id) {
+      var beat = currentBeat();
+      (beat.focus || []).forEach(function (id) {
         var el = $(id);
         if (el) el.classList.add("demo-focus");
       });
+      syncDockPad();
+      scrollToTarget($(beat.target), true);
       if (fromUser) restartBeat();
     }
     function stopBeat() {
@@ -668,26 +816,47 @@
       stopBeat();
       if (!demo.playing) return;
       demo.timer = setTimeout(function () {
+        var step = STEPS[demo.step];
+        if (demo.beat < step.beats.length - 1) {
+          showStep(demo.step, false, demo.beat + 1);
+          restartBeat();
+          return;
+        }
         if (demo.step >= STEPS.length - 1) { pauseDemo(); return; }
-        showStep(demo.step + 1, false);
+        showStep(demo.step + 1, false, 0);
         restartBeat();
       }, demo.beatMs);
     }
     function playDemo() {
       demo.playing = true;
-      $("play-demo").textContent = "Pause";
-      $("play-demo").setAttribute("aria-pressed", "true");
-      showStep(demo.step, false);
+      setPlayLabels();
+      showStep(demo.step, false, demo.beat);
       restartBeat();
     }
     function pauseDemo() {
       demo.playing = false;
       stopBeat();
-      $("play-demo").textContent = "Play Demo";
-      $("play-demo").setAttribute("aria-pressed", "false");
+      setPlayLabels();
+    }
+    function exitDemo() {
+      pauseDemo();
+      demo.active = false;
+      demo.step = 0;
+      demo.beat = 0;
+      document.body.classList.remove("demo-active");
+      $("demo-dock").hidden = true;
+      hideHand();
+      clearFocus();
+      syncDockPad();
+      setPlayLabels();
     }
     function pauseIfPlaying() {
       if (demo.playing) pauseDemo();
+    }
+    function repositionHand() {
+      if (!demo.active || !demo.handTarget) return;
+      var el = $(demo.handTarget);
+      if (el) placeHand(el, false);
     }
 
     function bind() {
@@ -721,8 +890,15 @@
         if (demo.playing) pauseDemo();
         else playDemo();
       });
-      $("demo-prev").addEventListener("click", function () { showStep(demo.step - 1, true); });
-      $("demo-next").addEventListener("click", function () { showStep(demo.step + 1, true); });
+      $("dock-play").addEventListener("click", function () {
+        if (demo.playing) pauseDemo();
+        else playDemo();
+      });
+      $("demo-prev").addEventListener("click", function () { showStep(demo.step - 1, true, 0); });
+      $("demo-next").addEventListener("click", function () { showStep(demo.step + 1, true, 0); });
+      $("dock-prev").addEventListener("click", function () { showStep(demo.step - 1, true, 0); });
+      $("dock-next").addEventListener("click", function () { showStep(demo.step + 1, true, 0); });
+      $("dock-exit").addEventListener("click", exitDemo);
       $("download-hero").addEventListener("click", downloadPoster);
       $("download-post").addEventListener("click", downloadPoster);
       $("demo-progress").textContent = "1 / " + STEPS.length;
@@ -736,7 +912,8 @@
           }).catch(function () {});
         });
       });
-      window.addEventListener("resize", function () { render(); });
+      window.addEventListener("resize", function () { render(); syncDockPad(); repositionHand(); });
+      window.addEventListener("scroll", function () { repositionHand(); }, { passive: true });
     }
 
     fetch("sim-data.json").then(function (r) {
@@ -749,7 +926,17 @@
       render();
       window.__ltspice = {
         state: function () { return JSON.parse(JSON.stringify(state)); },
-        demo: function () { return { playing: demo.playing, step: demo.step, caption: $("caption-text").textContent }; },
+        demo: function () {
+          var hand = $("demo-hand").getBoundingClientRect();
+          var dock = $("demo-dock").getBoundingClientRect();
+          return {
+            playing: demo.playing, active: demo.active, step: demo.step, beat: demo.beat,
+            caption: $("caption-text").textContent,
+            dockTop: dock.top, dockHidden: $("demo-dock").hidden,
+            handHidden: $("demo-hand").hidden, handTarget: demo.handTarget,
+            hand: { left: hand.left, top: hand.top, width: hand.width, height: hand.height }
+          };
+        },
         current: current,
         render: render,
         exportPng: function () { return drawPoster().toDataURL("image/png"); }
