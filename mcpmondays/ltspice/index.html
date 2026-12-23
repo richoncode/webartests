@@ -55,6 +55,8 @@
     .demo-dock-bar button { min-height: 34px; border-radius: 999px; padding: 4px 12px; font-size: 12.5px; }
     .demo-dock .caption { margin: 0; min-height: 0; padding: 8px 10px; border-radius: 10px; }
     .demo-dock .caption p { font-size: 13.5px; line-height: 1.4; }
+    .demo-meter { height: 3px; margin-top: 8px; background: #1c2735; border-radius: 99px; overflow: hidden; }
+    .demo-meter i { display: block; height: 100%; width: 0; background: #5b9bd5; }
     #demo-hand {
       position: fixed; z-index: 1001; pointer-events: none;
       width: 58px; height: 58px; left: 0; top: 0;
@@ -173,6 +175,7 @@
         <span class="k" id="caption-k">Guided demo</span>
         <p id="caption-text"></p>
       </div>
+      <div class="demo-meter" aria-hidden="true"><i id="demo-meter-fill"></i></div>
     </div>
     <div id="demo-hand" hidden aria-hidden="true">
       <svg viewBox="0 0 64 64" width="58" height="58">
@@ -661,10 +664,34 @@
       $("post-preview").src = a.href;
     }
 
+    var READ_MS_PER_WORD = 430;
+    var BEAT_BUFFER_MS = 2800;
+    var BEAT_FLOOR_MS = 8000;
     var demo = {
       playing: false, active: false, step: 0, beat: 0,
-      timer: null, beatMs: 3000, programmaticScroll: false, handTarget: null
+      timer: null, raf: null, beatMs: 8000, beatStarted: 0, elapsedMs: 0,
+      programmaticScroll: false, handTarget: null
     };
+    function wordCount(s) {
+      return String(s || "").trim().split(/\s+/).filter(Boolean).length;
+    }
+    function beatDurationMs(step) {
+      var words = wordCount(step.k) + wordCount(step.text);
+      return Math.max(BEAT_FLOOR_MS, Math.round(words * READ_MS_PER_WORD + BEAT_BUFFER_MS));
+    }
+    function beatPlan() {
+      return STEPS.map(function (step, i) {
+        var words = wordCount(step.k) + wordCount(step.text);
+        return {
+          step: i + 1,
+          title: step.k,
+          words: words,
+          beats: step.beats.length,
+          durationMs: beatDurationMs(step),
+          durationSec: +(beatDurationMs(step) / 1000).toFixed(2)
+        };
+      });
+    }
     var STEPS = [
       {
         k: "Step 1 · The problem",
@@ -809,31 +836,59 @@
       scrollToTarget($(beat.target), true);
       if (fromUser) restartBeat();
     }
+    function setMeter(frac) {
+      var fill = $("demo-meter-fill");
+      if (fill) fill.style.width = Math.max(0, Math.min(1, frac)) * 100 + "%";
+    }
     function stopBeat() {
       if (demo.timer) { clearTimeout(demo.timer); demo.timer = null; }
+      if (demo.raf) { cancelAnimationFrame(demo.raf); demo.raf = null; }
     }
-    function restartBeat() {
+    function tickMeter() {
+      if (!demo.playing) return;
+      var elapsed = demo.elapsedMs + (performance.now() - demo.beatStarted);
+      setMeter(elapsed / demo.beatMs);
+      if (elapsed < demo.beatMs) demo.raf = requestAnimationFrame(tickMeter);
+    }
+    function advanceBeat() {
+      var step = STEPS[demo.step];
+      demo.elapsedMs = 0;
+      if (demo.beat < step.beats.length - 1) {
+        showStep(demo.step, false, demo.beat + 1);
+        restartBeat(true);
+        return;
+      }
+      if (demo.step >= STEPS.length - 1) { pauseDemo(); setMeter(1); return; }
+      showStep(demo.step + 1, false, 0);
+      restartBeat(true);
+    }
+    function restartBeat(reset) {
       stopBeat();
       if (!demo.playing) return;
-      demo.timer = setTimeout(function () {
-        var step = STEPS[demo.step];
-        if (demo.beat < step.beats.length - 1) {
-          showStep(demo.step, false, demo.beat + 1);
-          restartBeat();
-          return;
-        }
-        if (demo.step >= STEPS.length - 1) { pauseDemo(); return; }
-        showStep(demo.step + 1, false, 0);
-        restartBeat();
-      }, demo.beatMs);
+      var step = STEPS[demo.step];
+      demo.beatMs = beatDurationMs(step);
+      if (reset) demo.elapsedMs = 0;
+      var remain = Math.max(0, demo.beatMs - demo.elapsedMs);
+      demo.beatStarted = performance.now();
+      setMeter(demo.elapsedMs / demo.beatMs);
+      demo.timer = setTimeout(advanceBeat, remain);
+      demo.raf = requestAnimationFrame(tickMeter);
     }
     function playDemo() {
+      var resume = demo.active && !demo.playing && demo.elapsedMs > 0;
       demo.playing = true;
       setPlayLabels();
+      if (resume) {
+        restartBeat(false);
+        return;
+      }
       showStep(demo.step, false, demo.beat);
-      restartBeat();
+      restartBeat(true);
     }
     function pauseDemo() {
+      if (demo.playing) {
+        demo.elapsedMs += performance.now() - demo.beatStarted;
+      }
       demo.playing = false;
       stopBeat();
       setPlayLabels();
@@ -843,11 +898,13 @@
       demo.active = false;
       demo.step = 0;
       demo.beat = 0;
+      demo.elapsedMs = 0;
       document.body.classList.remove("demo-active");
       $("demo-dock").hidden = true;
       hideHand();
       clearFocus();
       syncDockPad();
+      setMeter(0);
       setPlayLabels();
     }
     function pauseIfPlaying() {
@@ -894,10 +951,15 @@
         if (demo.playing) pauseDemo();
         else playDemo();
       });
-      $("demo-prev").addEventListener("click", function () { showStep(demo.step - 1, true, 0); });
-      $("demo-next").addEventListener("click", function () { showStep(demo.step + 1, true, 0); });
-      $("dock-prev").addEventListener("click", function () { showStep(demo.step - 1, true, 0); });
-      $("dock-next").addEventListener("click", function () { showStep(demo.step + 1, true, 0); });
+      function jumpStep(delta) {
+        demo.elapsedMs = 0;
+        setMeter(0);
+        showStep(demo.step + delta, true, 0);
+      }
+      $("demo-prev").addEventListener("click", function () { jumpStep(-1); });
+      $("demo-next").addEventListener("click", function () { jumpStep(1); });
+      $("dock-prev").addEventListener("click", function () { jumpStep(-1); });
+      $("dock-next").addEventListener("click", function () { jumpStep(1); });
       $("dock-exit").addEventListener("click", exitDemo);
       $("download-hero").addEventListener("click", downloadPoster);
       $("download-post").addEventListener("click", downloadPoster);
@@ -931,6 +993,8 @@
           var dock = $("demo-dock").getBoundingClientRect();
           return {
             playing: demo.playing, active: demo.active, step: demo.step, beat: demo.beat,
+            beatMs: demo.beatMs, elapsedMs: demo.elapsedMs,
+            plan: beatPlan(),
             caption: $("caption-text").textContent,
             dockTop: dock.top, dockHidden: $("demo-dock").hidden,
             handHidden: $("demo-hand").hidden, handTarget: demo.handTarget,
