@@ -57,6 +57,10 @@ assert(html.includes('id="demo-meter-fill"'), "demo progress meter is present");
 assert(html.includes("sch-rg") && html.includes("sch-diff") && html.includes("sch-filter"), "schematic exposes glow groups for Rg, R3b, and the filter");
 assert(html.includes("Beat 2 · Iteration 1 input stage and Rg"), "demo walks through the iteration 1 schematic");
 assert(html.includes("Beat 9 · Iteration 3 matched R3b"), "demo walks through the iteration 3 schematic");
+assert(html.includes("Beat 5 · Iteration 1 Bode plot"), "demo explains the iteration 1 Bode plot");
+assert(html.includes("Beat 7 · Iteration 2 Bode plot"), "demo shows the iteration 2 Bode plot");
+assert(html.includes("Beat 11 · Iteration 3 Bode plot"), "demo shows the iteration 3 Bode plot");
+assert(html.includes("log scale"), "demo explains the Bode frequency axis");
 
 if (process.exitCode) {
   console.error("sim-data tests failed");
