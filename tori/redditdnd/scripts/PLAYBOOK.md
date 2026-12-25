@@ -63,11 +63,7 @@ python3 fetch_index.py --refresh-id 1yr3v2m
 python3 fetch_index.py --render-only   # regenerate index.md and index.html
 python3 fetch_index.py --probe         # re-test endpoints, writes probe_results.json
 python3 fetch_index.py --include-unlisted
-python3 fetch_index.py --creator griff-mac
-python3 fetch_index.py --creator u/Gerhartus --creator Oh_Hi_Mark_
 ```
-
-`--creator <handle>` is repeatable. Pass one or more creator handles to pull/index only those creators' posts. Handles may be given with or without a leading `u/`, and matching is case-insensitive (`griff-mac`, `u/griff-mac`, and `Griff-Mac` are the same creator). Posts by other authors in `raw/posts/` are left unindexed for that run and listed as `ignored_other_creator`. Existing records for other creators already in `index.json` stay in place.
 
 Later run:
 
@@ -77,3 +73,23 @@ Later run:
 4. Run `python3 fetch_index.py --incremental`.
 
 State in `state.json`: `seen_ids` (post ids), per-subreddit `last_seen_id`, `last_seen_fullname`, `last_seen_posted_utc`, `last_run_utc`, image download status, OCR status, and a log of the last 50 runs. Records are keyed by Reddit post id. Cached images under `images/` and OCR text under `ocr/` are reused, not re-downloaded. `index.md` and `index.html` are regenerated from `index.json` on every run.
+
+
+## 5. Filtering by creator: `--creator`
+
+`--creator <handle>` is repeatable and case-insensitive, and accepts the handle with or without `u/` (also `/u/`).
+
+- During indexing (`--incremental`, `--full`, `--refresh-id`): only raw posts by the named creator(s) are added or refreshed. Posts by other creators are skipped and counted as "raw posts skipped (other creator)". Existing records by other creators stay in the index, so the full index is not reduced.
+- With `--render-only`: writes a creator-filtered copy to `creator_views/<handle>.json`, `.md`, and `.html` and leaves `index.json`, `index.md`, and `index.html` unchanged.
+
+```
+python3 fetch_index.py --incremental --creator griff-mac
+python3 fetch_index.py --incremental --creator u/Gerhartus --creator GRIFF-MAC
+python3 fetch_index.py --full --creator Oh_Hi_Mark_
+python3 fetch_index.py --render-only --creator u/Gerhartus
+```
+
+Tested Dec 25, 2026: `--creator u/Gerhartus` matched 2 indexed records, `--creator griff-mac` matched 9, and both together matched 11. `--full --creator Oh_Hi_Mark_` refreshed 1 record. Every run kept all 15 records.
+
+`index.html` has a Creator dropdown ("All creators" plus each unique creator in `index.json`) next to the format, subreddit, type, and rarity/CR filters.
+
