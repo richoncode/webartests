@@ -431,7 +431,7 @@ test('DAQRI is on the compute lane for the employer window, and visible story te
   assert.doesNotMatch(forzaRevision.label, api.YEAR_RE);
   const revision = data.revisions.find(r => r.whenLabel === '15 December 2026');
   assert.ok(revision);
-  assert.equal(data.revisions.length, 19);
+  assert.equal(data.revisions.length, 20);
   assert.match(revision.label, /agentic authoring card is no longer a hoped-for pipeline/);
   assert.match(revision.label, /no-code spatial rendering system that AI assistants author through MCP/);
   assert.match(revision.label, /stays off the axis until a start month is known/);
@@ -456,6 +456,7 @@ test('DAQRI is on the compute lane for the employer window, and visible story te
   assert.equal(data.revisions.filter(r => r.whenLabel === '18 December 2026').length, 1);
   assert.equal(data.revisions.filter(r => r.whenLabel === '19 December 2026').length, 1);
   assert.equal(data.revisions.filter(r => r.whenLabel === '22 December 2026').length, 1);
+  assert.equal(data.revisions.filter(r => r.whenLabel === '25 December 2026').length, 1);
 
   const state = api.initialState(data);
   state.showYears = true;
@@ -1158,7 +1159,8 @@ test('the page is an unlisted internal draft and is not in the public catalog', 
     'https://richoncode.github.io/portfolio/',
     'https://richoncode.github.io/portfolio/assets/archive/interaction-timeline.html',
     'https://patents.google.com/patent/US6677962B1',
-    'https://patents.google.com/patent/US7606375'
+    'https://patents.google.com/patent/US7606375',
+    'https://patents.google.com/patent/US9162144B2/en'
   ]) {
     assert.ok(labels.includes(url), url);
   }
@@ -1510,4 +1512,119 @@ test('narrow portrait view keeps visible bars wide enough for readable titles', 
   assert.match(html, /--label-w:\s*74px/);
   assert.match(html, /#year-status, #theme-status \{ display: none; \}/);
   assert.match(html, /defaultScaleForTrack/);
+});
+
+test('device-pairing is substantiated from US 9,162,144 B2 and stays off the axis', () => {
+  const pairing = byId('device-pairing');
+  assert.ok(pairing);
+  assert.equal(pairing.thread, 'pairing');
+  assert.deepEqual(pairing.tracks, ['multidevice']);
+  assert.equal(pairing.trackStatus.multidevice, 'documented');
+  assert.equal(pairing.placement, 'undated');
+  assert.equal(pairing.start, null);
+  assert.equal(pairing.end, null);
+  assert.equal(pairing.current, false);
+  assert.equal(pairing.dateSource, 'none');
+  assert.equal(pairing.employerId, '');
+  assert.equal(pairing.org, 'Microsoft');
+  assert.deepEqual(pairing.evidence, ['portfolio-documented']);
+  assert.equal(pairing.evidence.includes('tentative-track'), false);
+  assert.equal(pairing.laneCopy.multidevice.title, 'Motion-matched pairing between a portable device and a tracking camera');
+  assert.equal(pairing.laneCopy.multidevice.subtitle, 'Microsoft patent; product and shipped status unconfirmed');
+  assert.match(pairing.summary, /Microsoft patent US 9,162,144 B2/);
+  assert.match(pairing.summary, /hands-free 3D motion-tracking system/);
+  assert.match(pairing.summary, /matching device accelerometer gestures to camera-tracked motion/);
+  assert.match(pairing.summary, /Product and shipped status remain unconfirmed/);
+  assert.match(pairing.detail.join('\n'), /accelerometer motion gestures/);
+  assert.match(pairing.detail.join('\n'), /pairing service matches those two series and notifies both devices/);
+  assert.match(pairing.detail.join('\n'), /sole inventor Richard St\. Clair Bailey/);
+  assert.match(pairing.detail.join('\n'), /assigned to Microsoft/);
+  assert.match(pairing.detail.join('\n'), /rules out Magic Leap/);
+  assert.match(pairing.detail.join('\n'), /US 9,389,699 B2/);
+  assert.match(pairing.detail.join('\n'), /US 9,501,155 B2/);
+  assert.match(pairing.detail.join('\n'), /stays off the axis/);
+  assert.deepEqual(pairing.caveats, [
+    'Patent filing confirms Microsoft-era multidevice pairing work, not a shipped product or project dates.'
+  ]);
+  assert.deepEqual(pairing.sources, [
+    'Portfolio patent list',
+    'US 9,162,144 B2 on Google Patents'
+  ]);
+  const pairingStory = [
+    pairing.title,
+    pairing.summary,
+    pairing.short,
+    pairing.org,
+    pairing.detail.join('\n'),
+    pairing.caveats.join('\n'),
+    pairing.laneCopy.multidevice.title,
+    pairing.laneCopy.multidevice.subtitle
+  ].join('\n');
+  assert.doesNotMatch(pairingStory, api.YEAR_RE);
+  assert.doesNotMatch(pairingStory, /\b(Kinect|Xbox)\b/);
+  assert.doesNotMatch(pairing.summary + pairing.laneCopy.multidevice.subtitle, /\bshipped\b(?! status)/i);
+
+  const source = data.sources.find(item => item.label === 'US 9,162,144 B2 on Google Patents');
+  assert.ok(source);
+  assert.equal(source.url, 'https://patents.google.com/patent/US9162144B2/en');
+  const patentLabels = data.sources.filter(item => /Google Patents/.test(item.label)).map(item => item.label);
+  assert.ok(patentLabels.includes('US 6,677,962 on Google Patents'));
+  assert.ok(patentLabels.includes('Spatial-aware reverberation patent on Google Patents'));
+  assert.ok(patentLabels.includes('US 9,162,144 B2 on Google Patents'));
+
+  const question = data.questions.find(item => item.id === 'q-props');
+  assert.ok(question);
+  assert.equal(question.priority, 3);
+  assert.deepEqual(question.refs, ['tracked-props', 'device-pairing']);
+  assert.match(question.prompt, /Tracking-enabled prop devices/);
+  assert.match(question.prompt, /US 9,162,144 B2 is confirmed as Microsoft-assigned multidevice work/);
+  assert.match(question.prompt, /ship in a companion product, or did it stay a prototype or patent/);
+  assert.doesNotMatch(question.prompt, api.YEAR_RE);
+  assert.doesNotMatch(question.prompt, /December 2011|October 2015|filed|granted/i);
+  assert.match(question.datedNote, /filed December 2011/);
+  assert.match(question.datedNote, /granted October 2015/);
+
+  const revision = data.revisions.find(item => item.whenLabel === '25 December 2026');
+  assert.ok(revision);
+  assert.match(revision.label, /US 9,162,144 B2/);
+  assert.match(revision.label, /Microsoft assignee/);
+  assert.match(revision.label, /sole inventor/);
+  assert.match(revision.label, /motion-matched pairing/);
+  assert.match(revision.label, /multidevice lane is documented/);
+  assert.match(revision.label, /stays off the axis with no shipped claim until Richard confirms/);
+  assert.doesNotMatch(revision.label, api.YEAR_RE);
+
+  const hidden = api.initialState(data);
+  hidden.showYears = false;
+  hidden.selected = 'device-pairing';
+  const hiddenModel = api.viewModel(data, hidden);
+  assert.equal(hiddenModel.undated.some(card => card.id === 'device-pairing'), true);
+  assert.equal(hiddenModel.lanes.flatMap(lane => lane.bars).some(bar => bar.id === 'device-pairing'), false);
+  const undatedCard = hiddenModel.undated.find(card => card.id === 'device-pairing');
+  assert.equal(undatedCard.title, pairing.laneCopy.multidevice.title);
+  assert.equal(undatedCard.subtitle, pairing.laneCopy.multidevice.subtitle);
+  assert.equal(undatedCard.mark, '');
+  assert.match(hiddenModel.detail.join('\n'), /Context: Microsoft/);
+  assert.match(hiddenModel.detail.join('\n'), /US 9,162,144 B2 on Google Patents/);
+  assert.match(hiddenModel.detail.join('\n'), /Open question: Tracking-enabled props/);
+  assert.ok(hiddenModel.chips.includes('Portfolio'));
+  assert.equal(hiddenModel.chips.includes('Lane is a guess'), false);
+  assert.doesNotMatch(hiddenModel.detail.join('\n'), api.YEAR_RE);
+  assert.doesNotMatch(api.flatten(hiddenModel).join('\n'), api.YEAR_RE);
+  assert.doesNotMatch(api.popoutLines(data, pairing, false).join('\n'), api.YEAR_RE);
+  assert.equal(hiddenModel.questions.find(item => item.ask.endsWith('Tracking-enabled props')).dated, '');
+  assert.doesNotMatch(hiddenModel.questions.map(item => item.prompt).join('\n'), api.YEAR_RE);
+
+  const shown = api.initialState(data);
+  shown.showYears = true;
+  shown.selected = 'device-pairing';
+  const shownModel = api.viewModel(data, shown);
+  assert.equal(shownModel.questions.find(item => item.ask.endsWith('Tracking-enabled props')).dated, question.datedNote);
+  assert.match(shownModel.questions.find(item => item.ask.endsWith('Tracking-enabled props')).dated, /December 2011/);
+  assert.match(shownModel.questions.find(item => item.ask.endsWith('Tracking-enabled props')).dated, /October 2015/);
+  const storyOnly = text => text.split('\n').filter(line => !line.startsWith('Source:')).join('\n');
+  assert.doesNotMatch(storyOnly(shownModel.detail.join('\n')), api.YEAR_RE);
+  assert.doesNotMatch(storyOnly(api.popoutLines(data, pairing, true).join('\n')), api.YEAR_RE);
+  assert.match(api.popoutLines(data, pairing, true).join('\n'), /Context: Microsoft/);
+  assert.equal(api.formatSpan(pairing, true), '');
 });
