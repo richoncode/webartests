@@ -22,7 +22,8 @@ Usage:
   python3 fetch_index.py --probe         # test Reddit endpoints from this machine
   python3 fetch_index.py --render-only   # just regenerate index.md/index.html
   python3 fetch_index.py --include-unlisted
-  python3 fetch_index.py --creator griff-mac [--creator u/Gerhartus ...]
+  python3 fetch_index.py --creator griff-mac [--creator u/Gerhartus]   # only add/refresh these creators' posts
+  python3 fetch_index.py --render-only --creator u/Gerhartus          # filtered view in creator_views/, main index untouched
 """
 import argparse, datetime as dt, glob, html, json, os, re, shutil, subprocess
 from zoneinfo import ZoneInfo
@@ -51,14 +52,6 @@ MARKER_RE = re.compile("|".join(RULES_MARKERS), re.I)
 
 def now_utc():
     return dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
-
-
-def normalize_creator(handle):
-    """Return a case-insensitive creator key, accepting handles with or without leading u/."""
-    h = (handle or "").strip()
-    if h.lower().startswith("u/"):
-        h = h[2:]
-    return h.casefold()
 
 
 def load_json(path, default):
@@ -450,6 +443,12 @@ ul.links{padding-left:18px;margin:6px 0}ul.links li{margin:2px 0;font-size:14px}
 .meta{color:var(--mut);font-size:13px}.count{color:var(--mut);font-size:13px;margin-top:6px}
 table{border-collapse:collapse;width:100%;font-size:13px}td,th{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}
 .tablewrap{overflow-x:auto}
+.controls button{background:var(--card2);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px;font-size:14px;cursor:pointer}
+.cmdbar{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
+.cmdbar .cmdlabel{color:var(--mut);font-size:12px;white-space:nowrap}
+.cmdbar code{flex:1 1 260px;min-width:0;background:#0b0d11;border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;color:var(--fg);user-select:all;-webkit-user-select:all;overflow-x:auto;white-space:nowrap}
+.cmdbar button{background:var(--card2);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:13px;cursor:pointer}
+.cmdbar button:hover{border-color:var(--acc)}
 </style></head><body>
 <header>
 <h1>Reddit Homebrew Offline Index (Prototype)</h1>
@@ -457,9 +456,16 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{border-bottom:1px
 <div class="controls">
 <input id="q" type="search" placeholder="Search name, rules text, creator, links..." autocomplete="off">
 <select id="ffmt"><option value="">All formats</option><option value="text">Text on Reddit</option><option value="image">Image-only on Reddit</option></select>
+<select id="fcreator"><option value="">All creators</option></select>
 <select id="fsub"><option value="">All subreddits</option></select>
 <select id="ftype"><option value="">All types</option></select>
 <select id="frar"><option value="">All rarities / CR</option></select>
+<button id="clearf" type="button" title="Clear all filters">Clear filters</button>
+</div>
+<div class="cmdbar" id="cmdbar">
+<span class="cmdlabel">Command to pull new posts:</span>
+<code id="cmdtext">python3 fetch_index.py --incremental</code>
+<button id="cmdcopy" type="button">Copy</button>
 </div>
 <div class="count" id="count"></div>
 </header>
@@ -477,6 +483,7 @@ const isImage = f => f==='image_only'||f==='image_gallery';
 function fmtLabel(f){return {'text_in_comment':'Text in OP comment','text_in_post':'Text in post body','image_only':'Image only','image_gallery':'Image gallery'}[f]||f}
 function rarLabel(r){ if(r.category==='Monster' || (!r.rarity && r.cr)) return r.cr? 'CR '+r.cr : ''; return r.rarity|| (r.cr? 'CR '+r.cr : ''); }
 function fill(sel, vals){ [...new Set(vals.filter(Boolean))].sort().forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;sel.appendChild(o);}); }
+fill($('fcreator'), recs.map(r=>r.creator));
 fill($('fsub'), recs.map(r=>r.subreddit));
 fill($('ftype'), recs.map(r=>r.category));
 fill($('frar'), recs.map(rarLabel));
@@ -497,11 +504,12 @@ function card(r,i){
   + '</article>';
 }
 function apply(){
-  const q=$('q').value.trim().toLowerCase(), ff=$('ffmt').value, fs=$('fsub').value, ft=$('ftype').value, fr=$('frar').value;
+  const q=$('q').value.trim().toLowerCase(), ff=$('ffmt').value, fc=$('fcreator').value, fs=$('fsub').value, ft=$('ftype').value, fr=$('frar').value;
   const terms = q.split(/\s+/).filter(Boolean);
   const out = recs.filter(r=>{
     if(ff==='text' && isImage(r.content_format)) return false;
     if(ff==='image' && !isImage(r.content_format)) return false;
+    if(fc && r.creator!==fc) return false;
     if(fs && r.subreddit!==fs) return false;
     if(ft && r.category!==ft) return false;
     if(fr && rarLabel(r)!==fr) return false;
@@ -514,7 +522,35 @@ function apply(){
   $('tbl').innerHTML = '<tr><th>#</th><th>Name</th><th>Format</th><th>Subreddit</th><th>Creator</th><th>Posted</th><th>Score</th><th>Type</th><th>Rarity/CR</th><th>Reddit</th></tr>' +
     out.map((r,i)=>'<tr><td>'+(i+1)+'</td><td><a href="#'+esc(r.post_id)+'">'+esc(r.name)+'</a></td><td>'+esc(fmtLabel(r.content_format))+'</td><td>'+esc(r.subreddit)+'</td><td>'+esc(r.creator)+'</td><td>'+esc(r.posted_pt)+'</td><td>'+esc(r.score)+'</td><td>'+esc(r.category||'')+'</td><td>'+esc(rarLabel(r))+'</td><td><a href="'+esc(r.reddit_permalink)+'" target="_blank">link</a></td></tr>').join('');
 }
-['q','ffmt','fsub','ftype','frar'].forEach(id=>{$(id).addEventListener('input',apply);$(id).addEventListener('change',apply);});
+['q','ffmt','fcreator','fsub','ftype','frar'].forEach(id=>{$(id).addEventListener('input',apply);$(id).addEventListener('change',apply);});
+function updateCmd(){
+  const fc=$('fcreator').value;
+  $('cmdtext').textContent = 'python3 fetch_index.py --incremental' + (fc ? ' --creator ' + fc : '');
+}
+$('fcreator').addEventListener('change', updateCmd);
+$('fcreator').addEventListener('input', updateCmd);
+$('clearf').addEventListener('click', function(){
+  ['q','ffmt','fcreator','fsub','ftype','frar'].forEach(id=>{$(id).value='';});
+  updateCmd();
+  apply();
+});
+function fallbackCopy(text){
+  const ta=document.createElement('textarea');
+  ta.value=text; ta.setAttribute('readonly',''); ta.style.position='fixed'; ta.style.opacity='0';
+  document.body.appendChild(ta); ta.select();
+  let ok=false; try{ ok=document.execCommand('copy'); }catch(e){ ok=false; }
+  document.body.removeChild(ta);
+  return ok;
+}
+let copyTimer=null;
+$('cmdcopy').addEventListener('click', function(){
+  const text=$('cmdtext').textContent;
+  const done=(ok)=>{ const b=$('cmdcopy'); b.textContent = ok ? 'Copied' : 'Select and copy'; clearTimeout(copyTimer); copyTimer=setTimeout(()=>{b.textContent='Copy';}, 1500); };
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(()=>done(true), ()=>done(fallbackCopy(text)));
+  } else { done(fallbackCopy(text)); }
+});
+updateCmd();
 apply();
 </script></body></html>
 """
@@ -552,6 +588,41 @@ def probe():
     return results
 
 
+def norm_handle(h):
+    h = (h or "").strip()
+    low = h.lower()
+    for pre in ("/u/", "u/", "/user/", "user/"):
+        if low.startswith(pre):
+            h = h[len(pre):]
+            break
+    return h.strip().lower()
+
+
+def norm_creators(values):
+    return {norm_handle(v) for v in (values or []) if norm_handle(v)}
+
+
+def render_creator_view(index, creators):
+    """Write a filtered copy of the index without touching index.json/md/html."""
+    out_dir = os.path.join(BASE, "creator_views")
+    os.makedirs(out_dir, exist_ok=True)
+    records = [r for r in index["records"] if norm_handle(r.get("creator")) in creators]
+    slug = "_".join(sorted(creators)) or "none"
+    meta = dict(index.get("meta") or {})
+    meta["generated_utc"] = now_utc()
+    meta["generated_pt"] = dt.datetime.now(PT).strftime("%Y-%m-%d %H:%M PT")
+    meta["record_count"] = len(records)
+    meta["creator_filter"] = sorted(creators)
+    view = {"meta": meta, "records": sorted(records, key=lambda r: r.get("posted_utc") or "", reverse=True)}
+    save_json(os.path.join(out_dir, slug + ".json"), view)
+    with open(os.path.join(out_dir, slug + ".md"), "w", encoding="utf-8") as f:
+        f.write(render_md(view["records"], meta))
+    data = json.dumps({"meta": meta, "records": view["records"]}, ensure_ascii=False).replace("</", "<\\/")
+    with open(os.path.join(out_dir, slug + ".html"), "w", encoding="utf-8") as f:
+        f.write(HTML_TEMPLATE.replace("__DATA__", data))
+    print("creator view: %d of %d records -> creator_views/%s.{json,md,html} (main index unchanged)" % (len(records), len(index["records"]), slug))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--incremental", action="store_true", help="add only posts not already indexed (default)")
@@ -561,7 +632,8 @@ def main():
     ap.add_argument("--render-only", action="store_true", help="regenerate index.md/index.html from index.json")
     ap.add_argument("--include-unlisted", action="store_true", help="also index raw posts not listed in sources.json include_ids")
     ap.add_argument("--creator", action="append", default=[], metavar="HANDLE",
-                    help="only index posts by this creator (repeatable; u/ optional; case-insensitive)")
+                    help="only add/refresh posts by this creator (repeatable; case-insensitive; u/ prefix optional). "
+                         "Other creators' existing records are kept. With --render-only, write a creator-filtered view to creator_views/ instead.")
     args = ap.parse_args()
 
     if args.probe:
@@ -570,6 +642,12 @@ def main():
 
     state = load_json(STATE, {"seen_ids": [], "sources": {}, "images": {}, "ocr": {}, "runs": []})
     index = load_json(INDEX_JSON, {"meta": {}, "records": []})
+
+    creators = norm_creators(args.creator)
+
+    if args.render_only and creators:
+        render_creator_view(index, creators)
+        return
 
     if args.render_only:
         index["meta"]["generated_utc"] = now_utc()
@@ -584,17 +662,16 @@ def main():
     existing = {r["post_id"]: r for r in index["records"]}
     seen = set(state.get("seen_ids", [])) | set(existing)
     include = set(cfg.get("include_ids") or [])
-    creators = {normalize_creator(c) for c in args.creator if normalize_creator(c)}
 
     raw = {}
     for post, comments, path in iter_raw_posts():
         raw[post["id"]] = (post, comments, path)
 
-    added, skipped, refreshed, ignored, ignored_creator, missing = [], [], [], [], [], []
+    added, skipped, refreshed, ignored, missing, other_creator = [], [], [], [], [], []
     for pid in sorted(raw):
         post, comments, path = raw[pid]
-        if creators and normalize_creator(post.get("author")) not in creators:
-            ignored_creator.append(pid)
+        if creators and norm_handle(post.get("author")) not in creators:
+            other_creator.append(pid)
             continue
         if include and pid not in include and not args.include_unlisted and pid not in refresh:
             ignored.append(pid)
@@ -634,6 +711,8 @@ def main():
         counts.setdefault(r["subreddit"], {}).setdefault(r["content_format"], 0)
         counts[r["subreddit"]][r["content_format"]] += 1
     mode = "full" if args.full else ("refresh" if refresh else "incremental")
+    if creators:
+        mode += "+creator:" + ",".join(sorted(creators))
     index = {"meta": {
         "title": "Reddit Homebrew Offline Index (Prototype)",
         "generated_utc": run_utc,
@@ -647,22 +726,22 @@ def main():
 
     state["seen_ids"] = sorted(seen)
     state["last_run_utc"] = run_utc
-    run_entry = {"run_utc": run_utc, "mode": mode, "added": added,
-                 "skipped_already_indexed": skipped, "refreshed": refreshed,
-                 "ignored_not_in_include_ids": ignored, "refresh_missing_raw": missing}
-    if creators:
-        run_entry["creators"] = sorted(creators)
-        run_entry["ignored_other_creator"] = ignored_creator
-    state.setdefault("runs", []).append(run_entry)
+    state.setdefault("runs", []).append({"run_utc": run_utc, "mode": mode, "added": added,
+                                         "skipped_already_indexed": skipped, "refreshed": refreshed,
+                                         "ignored_not_in_include_ids": ignored, "refresh_missing_raw": missing,
+                                         "skipped_other_creator": other_creator, "creator_filter": sorted(creators)})
     state["runs"] = state["runs"][-50:]
     save_json(STATE, state)
 
-    print("mode=%s added=%d skipped_already_indexed=%d refreshed=%d ignored_not_in_include_ids=%d ignored_other_creator=%d total_records=%d" % (
-        mode, len(added), len(skipped), len(refreshed), len(ignored), len(ignored_creator), len(records)))
-    if creators: print("  creators:", ", ".join("u/" + c for c in sorted(creators)))
+    print("mode=%s added=%d skipped_already_indexed=%d refreshed=%d ignored_not_in_include_ids=%d total_records=%d" % (
+        mode, len(added), len(skipped), len(refreshed), len(ignored), len(records)))
+    if creators:
+        matched = sorted(pid for pid, rec in existing.items() if norm_handle(rec.get("creator")) in creators)
+        print("  creator filter:", ", ".join("u/" + c for c in sorted(creators)), "| indexed records by these creators:", len(matched),
+              "(" + ", ".join(matched) + ")" if matched else "")
+        print("  raw posts skipped (other creator):", len(other_creator))
     if added: print("  added:", ", ".join(added))
     if refreshed: print("  refreshed:", ", ".join(refreshed))
-    if ignored_creator: print("  ignored_other_creator:", ", ".join(ignored_creator))
     if missing: print("  refresh ids with no raw snapshot:", ", ".join(missing))
     dup = len(records) - len({r["post_id"] for r in records})
     print("  duplicate post_ids in index: %d" % dup)
