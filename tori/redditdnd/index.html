@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Reddit D&amp;D Homebrew Offline Index Pipeline — Tori</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0d0d0d;
+    color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 15px;
+    line-height: 1.7;
+    min-height: 100vh;
+    padding: 60px 24px 80px;
+  }
+  a.back { display: inline-block; margin-bottom: 40px; color: #555; text-decoration: none; font-size: 14px; }
+  a.back:hover { color: #aaa; }
+  .page { max-width: 880px; margin: 0 auto; }
+  .kicker {
+    font-size: 11px; font-weight: 700; letter-spacing: 1.2px;
+    text-transform: uppercase; color: #5b9bd5; margin-bottom: 8px;
+  }
+  h1 { font-size: 32px; font-weight: 800; letter-spacing: -0.4px; margin-bottom: 8px; }
+  .lede { color: #888; font-size: 15px; line-height: 1.6; max-width: 680px; margin-bottom: 28px; }
+  h2 { font-size: 22px; font-weight: 700; margin: 0 0 10px; }
+  h3 { font-size: 16px; font-weight: 600; margin: 22px 0 8px; }
+  p, li { color: #bbb; font-size: 14px; line-height: 1.7; }
+  p { margin-bottom: 12px; }
+  ul, ol { padding-left: 20px; margin: 0 0 14px; }
+  li { margin-bottom: 6px; }
+  a { color: #5b9bd5; }
+  a:hover { color: #7db4e0; }
+  code, .mono { font-family: 'SF Mono', 'Fira Code', monospace; font-size: 12px; color: #bbb; }
+  .toc { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 40px; }
+  .toc a {
+    font-size: 12px; font-weight: 600; color: #888; background: #1a1a1a;
+    border: 1px solid #2a2a2a; padding: 6px 12px; border-radius: 6px; text-decoration: none;
+  }
+  .toc a:hover { color: #fff; background: #222; border-color: #444; }
+  .section { margin-bottom: 56px; }
+  .section-label {
+    font-size: 11px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.6px; color: #5b9bd5; margin-bottom: 6px;
+  }
+  .callout {
+    border-left: 3px solid #5b9bd5; border-radius: 0 6px 6px 0;
+    padding: 12px 16px; font-size: 13px; color: #888; line-height: 1.7; margin: 0 0 14px;
+    background: #0d1620;
+  }
+  .callout.green { background: #0a1a0a; border-color: #4caf50; }
+  .callout.orange { background: #1a1200; border-color: #f0a040; }
+  .callout.red { background: #1a0a0a; border-color: #e74c3c; }
+  .callout strong { color: #ccc; }
+  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 0 16px; border: 1px solid #2a2a2a; border-radius: 10px; }
+  table { width: 100%; border-collapse: collapse; min-width: 560px; }
+  th, td { padding: 8px 12px; border-bottom: 1px solid #1e1e1e; font-size: 13px; text-align: left; vertical-align: top; }
+  th { color: #888; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; background: #141414; }
+  td { color: #bbb; }
+  td.mono, th.mono { font-family: 'SF Mono', 'Fira Code', monospace; font-size: 12px; }
+  tr:last-child td { border-bottom: none; }
+  .ok { color: #4caf50; }
+  .bad { color: #e74c3c; }
+  .warn { color: #f0a040; }
+  .gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 16px;
+    margin: 16px 0 8px;
+  }
+  figure.shot {
+    background: #1a1a1a;
+    border: 1px solid #2a2a2a;
+    border-radius: 16px;
+    overflow: hidden;
+  }
+  figure.shot img {
+    display: block;
+    width: 100%;
+    height: 220px;
+    object-fit: cover;
+    object-position: center top;
+    background: #111;
+  }
+  figure.shot figcaption { padding: 14px 16px 16px; }
+  figure.shot strong { display: block; color: #fff; font-size: 14px; margin-bottom: 4px; }
+  figure.shot span { display: block; color: #888; font-size: 12px; line-height: 1.5; }
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 10px;
+    margin: 12px 0 10px;
+  }
+  .controls input, .controls select {
+    width: 100%;
+    background: #1a1a1a;
+    color: #fff;
+    border: 1px solid #333;
+    border-radius: 6px;
+    padding: 10px 12px;
+    font-size: 14px;
+    font-family: inherit;
+  }
+  .count { color: #888; font-size: 13px; margin-bottom: 14px; }
+  .record {
+    background: #1a1a1a;
+    border: 1px solid #2a2a2a;
+    border-radius: 16px;
+    padding: 20px 22px;
+    margin-bottom: 12px;
+  }
+  .record h3 { margin: 0 0 8px; font-size: 17px; color: #fff; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .chip {
+    display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.4px; padding: 3px 9px; border-radius: 20px;
+    color: #888; background: #141414; border: 1px solid #2a2a2a;
+  }
+  .chip.fmt-text_in_comment, .chip.fmt-text_in_post { color: #4caf50; background: #1a2a1a; border-color: #4caf5044; }
+  .chip.fmt-image_gallery, .chip.fmt-image_only { color: #f0a040; background: #1a1200; border-color: #f0a04044; }
+  .meta { color: #888; font-size: 13px; line-height: 1.6; margin-bottom: 10px; }
+  .meta a { word-break: break-all; }
+  .record img.thumb {
+    display: block; max-width: 100%; max-height: 280px; width: auto;
+    border-radius: 10px; border: 1px solid #2a2a2a; margin: 8px 0 12px; background: #111;
+  }
+  details { margin-top: 8px; }
+  summary { cursor: pointer; color: #5b9bd5; font-size: 13px; font-weight: 600; }
+  pre.rules, pre.prompt, pre.cli {
+    white-space: pre-wrap; word-wrap: break-word;
+    background: #111; border: 1px solid #2a2a2a; border-radius: 8px;
+    padding: 12px 14px; margin-top: 8px;
+    font-family: 'SF Mono', 'Fira Code', monospace;
+    font-size: 12px; line-height: 1.55; color: #bbb;
+  }
+  ul.links { padding-left: 18px; margin: 8px 0 0; }
+  ul.links li { font-size: 13px; }
+  .prompt-block { margin-bottom: 22px; }
+  .prompt-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  button {
+    background: #1a1a1a; border: 1px solid #333; color: #ccc;
+    padding: 8px 14px; border-radius: 6px; font-size: 13px; cursor: pointer;
+    font-family: inherit;
+  }
+  button:hover { background: #222; border-color: #555; color: #fff; }
+  button.primary { background: #1e2d40; border-color: #5b9bd5; color: #5b9bd5; }
+  button.primary:hover { background: #243550; }
+  .res-list { list-style: none; padding: 0; }
+  .res-list li {
+    background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 10px;
+    padding: 12px 14px; margin-bottom: 8px;
+  }
+  .res-list a { font-weight: 600; text-decoration: none; }
+  .res-list span { display: block; color: #888; font-size: 13px; margin-top: 2px; }
+  .empty { color: #888; font-size: 14px; }
+  @media (max-width: 720px) {
+    body { padding: 48px 16px 64px; }
+    h1 { font-size: 26px; }
+    .controls { grid-template-columns: 1fr; }
+    figure.shot img { height: 200px; }
+  }
+</style>
+</head>
+<body>
+  <a class="back" href="../">← Back</a>
+  <div class="page">
+    <p class="kicker">Tori · Reddit D&amp;D</p>
+    <h1>Reddit D&amp;D Homebrew Offline Index Pipeline</h1>
+    <p class="lede">A verified playbook for collecting D&amp;D homebrew that lives natively on Reddit, keeping every permalink and outbound link, and rebuilding an offline reference index on later runs. Sample records and probe results are from the live test on 25 December 2026.</p>
+
+    <nav class="toc" aria-label="On this page">
+      <a href="#goals">Goals &amp; scope</a>
+      <a href="#playbook">Retrieval playbook</a>
+      <a href="#examples">Examples &amp; gallery</a>
+      <a href="#explorer">Sample explorer</a>
+      <a href="#pipeline">Incremental pipeline</a>
+      <a href="#prompts">Agent prompts</a>
+      <a href="#resources">Resources</a>
+    </nav>
+
+    <section class="section" id="goals">
+      <p class="section-label">01</p>
+      <h2>Goals &amp; scope</h2>
+      <p>The pipeline retrieves D&amp;D homebrew libraries that creators post natively on Reddit, then stores them as an offline-usable reference. Each record keeps the Reddit permalink, the rules text, and every labeled outbound link found in the post body, OP comments, or gallery metadata.</p>
+      <p>Three posting patterns showed up in the 15-record sample:</p>
+      <ul>
+        <li><strong style="color:#fff">Text in comment</strong> (<code>text_in_comment</code>) — the post is an image; the full item text is in the original poster’s comment. This is the r/TheGriffonsSaddlebag pattern (u/griff-mac). Nine sample records use it.</li>
+        <li><strong style="color:#fff">Text in post</strong> (<code>text_in_post</code>) — the full monster stat block is in the post body. Sampled from r/dndmonsters, u/Gerhartus: Fallen Paladin: Broken Oaths and Fallen Monk – Fists of Demon Core.</li>
+        <li><strong style="color:#fff">Image gallery / image only</strong> (<code>image_gallery</code> / <code>image_only</code>) — rules live on stat-block or item-card images. Sample galleries: It-That-Divides (r/bettermonsters), Jólakötturinn (r/dndmonsters), Ember of a Forgotten God (r/UnearthedArcana), Thieves’ Cant Rune: Swim (r/SpectreCreations). The sample index has four <code>image_gallery</code> records and no <code>image_only</code> records; the classifier still recognizes single <code>i.redd.it</code> image posts.</li>
+      </ul>
+      <div class="callout">
+        <strong>Out of scope for the 15-entry sample.</strong> r/Loottavern, u/Agginmad gallery posts were saved in raw form. The sampled Hivebound Captain gallery mixes a stat block and item art on one page, so OCR is noisy, and that post is not in <code>index.json</code>.
+      </div>
+      <p>Later runs are incremental: records are keyed by Reddit post id, watermarks live in <code>state.json</code>, and already-downloaded images plus OCR text are reused.</p>
+    </section>
+
+    <section class="section" id="playbook">
+      <p class="section-label">02</p>
+      <h2>Verified retrieval &amp; search playbook</h2>
+      <p>Tested from the indexing machine on Friday 25 December 2026 (PT). Direct curl/Python probes are recorded in <a href="resources/probe_results.json">probe_results.json</a> (<code>probed_utc</code> 2026-12-25T21:38:13Z). Agent WebFetch results are recorded in <a href="resources/PLAYBOOK.md">PLAYBOOK.md</a>.</p>
+
+      <h3>Endpoint probe from the box (curl / Python)</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Endpoint</th><th>URL</th><th>Result</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>www .json listing</td><td class="mono">https://www.reddit.com/r/TheGriffonsSaddlebag/new.json?limit=2</td><td class="bad">403 text/html</td></tr>
+            <tr><td>www .json listing (browser UA)</td><td class="mono">https://www.reddit.com/r/TheGriffonsSaddlebag/new.json?limit=2</td><td class="bad">403 text/html</td></tr>
+            <tr><td>api.reddit.com listing</td><td class="mono">https://api.reddit.com/r/TheGriffonsSaddlebag/new?limit=2</td><td class="bad">403 text/html</td></tr>
+            <tr><td>subreddit .rss</td><td class="mono">https://www.reddit.com/r/TheGriffonsSaddlebag/.rss</td><td class="bad">404 application/atom+xml; charset=UTF-8</td></tr>
+            <tr><td>subreddit new/.rss</td><td class="mono">https://www.reddit.com/r/TheGriffonsSaddlebag/new/.rss</td><td class="bad">429</td></tr>
+            <tr><td>search.rss</td><td class="mono">https://www.reddit.com/r/TheGriffonsSaddlebag/search.rss?q=attunement&amp;restrict_sr=1</td><td class="bad">429</td></tr>
+            <tr><td>old.reddit html</td><td class="mono">https://old.reddit.com/r/TheGriffonsSaddlebag/</td><td class="warn">302 → https://old.reddit.com/login/?reason=lor2&amp;dest=https%3A%2F%2Fold.reddit.com%2Fr%2FTheGriffonsSaddlebag%2F</td></tr>
+            <tr><td>i.redd.it image (browser UA)</td><td class="mono">https://i.redd.it/rbnj7su7u49i1.png</td><td class="ok">200 image/png</td></tr>
+            <tr><td>i.redd.it image (script UA)</td><td class="mono">https://i.redd.it/rbnj7su7u49i1.png</td><td class="ok">200 image/png</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>What worked through the agent WebFetch tool</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Endpoint</th><th>From the box</th><th>Through WebFetch</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="mono">https://www.reddit.com/r/&lt;sub&gt;/new.json</td>
+              <td class="bad">403 HTML block page, with script or browser User-Agent</td>
+              <td class="ok">Works. Response is cut at about 100 KB, so use <code>limit=8</code> to <code>10</code> per page and follow <code>after</code>.</td>
+            </tr>
+            <tr>
+              <td class="mono">https://www.reddit.com/r/&lt;sub&gt;/comments/&lt;id&gt;.json?sort=old</td>
+              <td class="bad">403</td>
+              <td class="ok">Works. Returns the post plus comments, including OP’s rules comment, <code>body_html</code> links, and gallery <code>media_metadata</code>.</td>
+            </tr>
+            <tr>
+              <td class="mono">https://api.reddit.com/...</td>
+              <td class="bad">403</td>
+              <td>not needed</td>
+            </tr>
+            <tr>
+              <td class="mono">https://www.reddit.com/&lt;sub&gt;.rss, new/.rss, search.rss</td>
+              <td class="bad">404 “Not Found” atom feed or 429 rate limit</td>
+              <td class="bad">404</td>
+            </tr>
+            <tr>
+              <td class="mono">https://old.reddit.com/...</td>
+              <td class="warn">302 to <code>/login/?reason=lor2</code></td>
+              <td class="bad">403</td>
+            </tr>
+            <tr>
+              <td class="mono">https://www.reddit.com/r/&lt;sub&gt;/search.json?...</td>
+              <td class="bad">403</td>
+              <td class="warn">timed out in testing</td>
+            </tr>
+            <tr>
+              <td class="mono">https://i.redd.it/&lt;media&gt; (full images)</td>
+              <td class="ok">200 with a browser User-Agent</td>
+              <td>n/a</td>
+            </tr>
+            <tr>
+              <td class="mono">https://preview.redd.it/...</td>
+              <td class="warn">200 only with the signed <code>?s=</code> URL from the JSON; unsigned gets 403</td>
+              <td>n/a</td>
+            </tr>
+            <tr>
+              <td>PullPush archive API</td>
+              <td class="bad">429, “does not provide free scraping resources”</td>
+              <td>n/a</td>
+            </tr>
+            <tr>
+              <td>Arctic Shift archive API</td>
+              <td class="bad">500 “Technical difficulties”</td>
+              <td>n/a</td>
+            </tr>
+            <tr>
+              <td>Web search (<code>site:reddit.com ...</code>)</td>
+              <td>n/a</td>
+              <td class="ok">Works for discovery; result snippets sometimes include OP comment text</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout orange">
+        <strong>Image download.</strong> Full images come from <code>i.redd.it</code>. The playbook uses a browser User-Agent. The probe of <code>https://i.redd.it/rbnj7su7u49i1.png</code> returned 200 <code>image/png</code> with both the browser User-Agent and the script User-Agent. Unsigned <code>preview.redd.it</code> URLs returned 403; signed <code>?s=</code> URLs from the post JSON returned 200.
+      </div>
+
+      <h3>OCR and visual verification</h3>
+      <p><code>tesseract</code> was not installed at first. <code>sudo apt-get update &amp;&amp; sudo apt-get install -y tesseract-ocr</code> installed tesseract 5.5.0. <code>tesseract &lt;image&gt; out --psm 3</code> reads stat-block pages well, with mistakes on stylized titles, accented names, and multi-column pages. Viewing the downloaded image and correcting the OCR output gives the checked transcription saved in <code>transcripts/&lt;post_id&gt;.txt</code>.</p>
+      <p>OCR word counts from <code>state.json</code> for the gallery sample:</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Image key</th><th>Status</th><th>Words</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">1ysup5d_1</td><td>done</td><td>308</td></tr>
+            <tr><td class="mono">1ysup5d_2</td><td>done</td><td>760</td></tr>
+            <tr><td class="mono">1ysup5d_3</td><td>done</td><td>214</td></tr>
+            <tr><td class="mono">1yqaedo_1</td><td>done</td><td>6</td></tr>
+            <tr><td class="mono">1yqaedo_2</td><td>done</td><td>395</td></tr>
+            <tr><td class="mono">1yqaedo_3</td><td>done</td><td>632</td></tr>
+            <tr><td class="mono">1yqaedo_4</td><td>done</td><td>223</td></tr>
+            <tr><td class="mono">1ytf7mw_1</td><td>done</td><td>0</td></tr>
+            <tr><td class="mono">1ytf7mw_2</td><td>done</td><td>277</td></tr>
+            <tr><td class="mono">13sfto2_1</td><td>done</td><td>13</td></tr>
+            <tr><td class="mono">13sfto2_2</td><td>done</td><td>56</td></tr>
+            <tr><td class="mono">13sfto2_3</td><td>done</td><td>23</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Page 1 of Ember of a Forgotten God produced 0 OCR words; the item card text is on page 2 (277 words). Page 1 of Jólakötturinn produced 6 words (cover). Those counts are why image-only entries need a visual check after OCR.</p>
+
+      <h3>Finding posts</h3>
+      <p>Discovery by listing (works through WebFetch):</p>
+      <ol>
+        <li><code>https://www.reddit.com/r/TheGriffonsSaddlebag/new.json?limit=10</code> then <code>&amp;after=t3_&lt;last id&gt;</code>. Item posts have titles like <code>{The Griffon's Saddlebag} &lt;Name&gt; | Weapon (whip)</code> and flairs like <code>Weapon - Rare A*</code> (<code>A*</code> = requires attunement). Skip flairs <code>Saddleday</code>, <code>Question</code>, <code>Item Discussion</code>, <code>Item Search</code>, <code>Vacation/Community Feature</code> unless wanted.</li>
+        <li>Same listing for <code>r/bettermonsters</code>, <code>r/dndmonsters</code>, <code>r/UnearthedArcana</code>, <code>r/DnDHomebrew</code> (use <code>limit=4</code> to <code>6</code>; its posts are long), <code>r/Loottavern</code>, <code>r/SpectreCreations</code>.</li>
+        <li>Save each candidate’s <code>https://www.reddit.com/r/&lt;sub&gt;/comments/&lt;id&gt;.json?sort=old&amp;limit=40</code> to <code>raw/posts/&lt;id&gt;.json</code>.</li>
+      </ol>
+      <p>Discovery by web search (when listings are not enough):</p>
+      <ul>
+        <li><code>site:reddit.com/r/TheGriffonsSaddlebag "requires attunement"</code></li>
+        <li><code>site:reddit.com "Wondrous item" "requires attunement" homebrew</code></li>
+        <li><code>site:reddit.com/r/UnearthedArcana "Wondrous item" "requires attunement"</code></li>
+        <li><code>site:reddit.com/r/dndmonsters "Armor Class" "Hit Points" "Challenge"</code></li>
+        <li><code>site:reddit.com/r/Loottavern stat block</code></li>
+      </ul>
+
+      <h3>Classification heuristics (implemented in fetch_index.py)</h3>
+      <ol>
+        <li><code>text_in_post</code>: post <code>selftext</code> is over 200 characters and contains at least 2 rules markers (<code>requires attunement</code>, <code>Wondrous item</code>, <code>Weapon (</code>, <code>Armor (</code>, <code>Rune (</code>, <code>Armor Class</code>, <code>Hit Points</code>, <code>Challenge N</code>, <code>CR N</code>, <code>Actions</code>, rarity words).</li>
+        <li><code>text_in_comment</code>: an OP-authored comment (top-level preferred, highest score) over 150 characters with at least 2 markers. This is the Griffon's Saddlebag pattern. On r/UnearthedArcana, <code>u/unearthedarcana_bot</code> posts a pointer to OP's comment; the pointer is kept in <code>bot_pointers</code>.</li>
+        <li><code>image_gallery</code>: Reddit gallery post (<code>gallery_data</code>) with no rules text in body or OP comment.</li>
+        <li><code>image_only</code>: single <code>i.redd.it</code> image post with no rules text in body or OP comment.</li>
+      </ol>
+
+      <h3>Creators checked</h3>
+      <ul>
+        <li>r/TheGriffonsSaddlebag, u/griff-mac: image post, full item text in OP's top comment. Consistent across the Dec 2026 items sampled.</li>
+        <li>r/dndmonsters, u/Gerhartus: full monster stat block in the post body (<code>text_in_post</code>).</li>
+        <li>r/bettermonsters, u/Oh_Hi_Mark_ (Conflux Creatures): gallery stat blocks, OP comment is commentary plus Homebrewery/Patreon links (<code>image_gallery</code>).</li>
+        <li>r/dndmonsters, u/InspiredArcana: gallery pages with lore and stat block (<code>image_gallery</code>).</li>
+        <li>r/UnearthedArcana, u/Josemi993 (Jhamkul's Forge): gallery item card; the bot's pointer comment links an OP comment that came back empty (<code>image_gallery</code>).</li>
+        <li>r/SpectreCreations, u/TheArenaGuy: gallery cover + rune card (<code>image_gallery</code>). Last posts are from 2023.</li>
+        <li>r/Loottavern, u/Agginmad: gallery posts; the sampled Hivebound Captain gallery mixes stat block and item art on one page, so OCR is noisy. Saved in raw but not included in the 15-entry sample.</li>
+      </ul>
+    </section>
+
+    <section class="section" id="examples">
+      <p class="section-label">03</p>
+      <h2>Real examples &amp; visual gallery</h2>
+      <p>The six images below are the attached sample pages from the indexed posts. Rules text for text-in-comment items lives in the OP comment, not on the art. Gallery covers often carry little or no rules text; later pages hold the stat block or item card.</p>
+      <div class="gallery">
+        <figure class="shot">
+          <img src="images/1yr3v2m_1.png" alt="Griffon's Saddlebag art labeled Cowboy's Whip" width="628" height="800">
+          <figcaption>
+            <strong>Rancher's Whip / Cowboy's Whip</strong>
+            <span>r/TheGriffonsSaddlebag · text_in_comment · post 1yr3v2m. Image caption reads “Cowboy's Whip”; indexed name is Rancher's Whip. Rules are in the OP comment.</span>
+          </figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="images/1yqaut3_1.png" alt="Griffon's Saddlebag art labeled Garb of the Dramatic Entrance" width="800" height="800">
+          <figcaption>
+            <strong>Garb of the Dramatic Entrance</strong>
+            <span>r/TheGriffonsSaddlebag · text_in_comment · post 1yqaut3. Uncommon wondrous item. Rules are in the OP comment.</span>
+          </figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="images/1ysup5d_1.jpeg" alt="It-That-Divides gallery cover from Conflux Creatures" width="800" height="1100">
+          <figcaption>
+            <strong>It-That-Divides</strong>
+            <span>r/bettermonsters · image_gallery · post 1ysup5d · u/Oh_Hi_Mark_. Cover page; OCR recorded 308 words. CR 23 in the index.</span>
+          </figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="images/1yqaedo_1.png" alt="Jólakötturinn gallery cover" width="800" height="1100">
+          <figcaption>
+            <strong>Jólakötturinn</strong>
+            <span>r/dndmonsters · image_gallery · post 1yqaedo · u/InspiredArcana. Cover page; OCR recorded 6 words. CR 12 in the index.</span>
+          </figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="images/1ytf7mw_1.png" alt="Ember of a Forgotten God item art" width="800" height="800">
+          <figcaption>
+            <strong>Ember of a Forgotten God</strong>
+            <span>r/UnearthedArcana · image_gallery · post 1ytf7mw · u/Josemi993. Page 1 OCR recorded 0 words; the item card is on page 2.</span>
+          </figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="images/13sfto2_1.jpg" alt="Thieves' Cant Rune: Swim gallery cover" width="800" height="800">
+          <figcaption>
+            <strong>Thieves’ Cant Rune: Swim</strong>
+            <span>r/SpectreCreations · image_gallery · post 13sfto2 · u/TheArenaGuy. Cover page; OCR recorded 13 words. Posted 2023-05-26.</span>
+          </figcaption>
+        </figure>
+      </div>
+
+      <h3>One record from each format</h3>
+      <p>These excerpts are copied from <code>index.json</code>. Open the explorer below for the full verbatim rules text of every sample record.</p>
+      <div class="record">
+        <h3>Rancher's Whip — text in comment</h3>
+        <div class="chips">
+          <span class="chip fmt-text_in_comment">Text in comment</span>
+          <span class="chip">r/TheGriffonsSaddlebag</span>
+          <span class="chip">u/griff-mac</span>
+          <span class="chip">rare</span>
+        </div>
+        <p class="meta">Rules source: OP comment · <a href="https://www.reddit.com/r/TheGriffonsSaddlebag/comments/1yr3v2m/the_griffons_saddlebag_cowboys_whip_weapon_whip/" target="_blank" rel="noopener">Reddit permalink</a></p>
+        <p>Weapon (whip), rare (requires attunement). Indexed outbound links include Patreon, Hit Point Press, DnDBeyond, Backerkit, and an updated-art Imgur URL, each with the label found in the OP comment.</p>
+      </div>
+      <div class="record">
+        <h3>Fallen Paladin: Broken Oaths — text in post</h3>
+        <div class="chips">
+          <span class="chip fmt-text_in_post">Text in post</span>
+          <span class="chip">r/dndmonsters</span>
+          <span class="chip">u/Gerhartus</span>
+          <span class="chip">CR 8</span>
+        </div>
+        <p class="meta">Rules source: post body (selftext) · <a href="https://www.reddit.com/r/dndmonsters/comments/1yt7lkj/fallen_paladin_broken_oaths/" target="_blank" rel="noopener">Reddit permalink</a></p>
+        <p>Medium Undead (Fallen), Lawful Evil. Armor Class 19 (Splint Armor, Unholy Ward). Hit Points 127 (15d8 + 60). No images and no outbound links in the indexed record.</p>
+      </div>
+      <div class="record">
+        <h3>SWIM — image gallery</h3>
+        <div class="chips">
+          <span class="chip fmt-image_gallery">Image gallery</span>
+          <span class="chip">r/SpectreCreations</span>
+          <span class="chip">u/TheArenaGuy</span>
+          <span class="chip">uncommon</span>
+        </div>
+        <p class="meta">Rules source: image transcription: tesseract OCR, checked against the downloaded image · <a href="https://www.reddit.com/r/SpectreCreations/comments/13sfto2/thieves_cant_rune_swim/" target="_blank" rel="noopener">Reddit permalink</a></p>
+        <pre class="rules">SWIM
+Rune (Thieves' Cant), uncommon
+(transfers to any pair of boots, shoes, or other footwear)
+
+While wearing the footwear that bears this rune, you have a swimming speed of 30 feet. In addition, whenever you take the Dash action, you don't provoke opportunity attacks for the rest of your turn as long as you are swimming.</pre>
+      </div>
+    </section>
+
+    <section class="section" id="explorer">
+      <p class="section-label">04</p>
+      <h2>Sample explorer</h2>
+      <p>All 15 records from <a href="resources/index.json">resources/index.json</a>, generated 2026-12-25 13:39 PT. Filter by format, subreddit, creator, and type, or search name, rules text, creator, and links. Expand a card for the verbatim rules text, Reddit permalink, and labeled outbound links. Local sample images are shown when this site hosts that post’s first page; other gallery pages stay as Reddit image URLs from the record.</p>
+      <div class="controls">
+        <input id="q" type="search" placeholder="Search name, rules, creator, links…" autocomplete="off" aria-label="Search sample records">
+        <select id="ffmt" aria-label="Filter by format">
+          <option value="">All formats</option>
+          <option value="text_in_comment">Text in comment</option>
+          <option value="text_in_post">Text in post</option>
+          <option value="image_gallery">Image gallery</option>
+        </select>
+        <select id="fsub" aria-label="Filter by subreddit">
+          <option value="">All subreddits</option>
+        </select>
+        <select id="fcreator" aria-label="Filter by creator">
+          <option value="">All creators</option>
+        </select>
+        <select id="ftype" aria-label="Filter by type">
+          <option value="">All types</option>
+        </select>
+      </div>
+      <p class="count" id="count">Loading sample records…</p>
+      <div class="table-wrap">
+        <table id="tbl">
+          <thead>
+            <tr><th>#</th><th>Name</th><th>Format</th><th>Subreddit</th><th>Creator</th><th>Posted</th><th>Reddit</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div id="list"></div>
+    </section>
+
+    <section class="section" id="pipeline">
+      <p class="section-label">05</p>
+      <h2>Incremental pipeline architecture</h2>
+      <p><code>fetch_index.py</code> builds <code>index.json</code> from Reddit post+comment JSON snapshots saved under <code>raw/posts/*.json</code>. Direct requests from the indexing machine to Reddit JSON return HTTP 403, so the working loop is: discover posts, save each post’s JSON, then run the script.</p>
+      <pre class="cli">python3 fetch_index.py                 # incremental (default)
+python3 fetch_index.py --incremental
+python3 fetch_index.py --full          # rebuild every record from raw/posts
+python3 fetch_index.py --refresh-id 1yr3v2m
+python3 fetch_index.py --render-only   # regenerate index.md and index.html
+python3 fetch_index.py --probe         # re-test endpoints, writes probe_results.json
+python3 fetch_index.py --include-unlisted
+python3 fetch_index.py --creator griff-mac
+python3 fetch_index.py --creator u/Gerhartus --creator Oh_Hi_Mark_</pre>
+
+      <h3>post_id keying</h3>
+      <p>Each record’s primary key is the Reddit post id (<code>1yr3v2m</code>, stored also as fullname <code>t3_1yr3v2m</code>). On an incremental run, a post already present in <code>index.json</code> is skipped. After the first sample run, a second incremental run skipped all 15 ids and added none. Duplicate <code>post_id</code> count in the index is printed at the end of each run.</p>
+
+      <h3>state.json watermarks</h3>
+      <p>From the attached <a href="resources/state.json">state.json</a>, last run <code>2026-12-25T21:39:49Z</code>:</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Source</th><th>last_seen_id</th><th>last_seen_fullname</th><th>last_seen_posted_utc</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>r/SpectreCreations/new</td><td class="mono">13sfto2</td><td class="mono">t3_13sfto2</td><td class="mono">2023-05-26T15:11:38Z</td></tr>
+            <tr><td>r/TheGriffonsSaddlebag/new</td><td class="mono">1yr3v2m</td><td class="mono">t3_1yr3v2m</td><td class="mono">2026-12-22T16:02:27Z</td></tr>
+            <tr><td>r/dndmonsters/new</td><td class="mono">1yt7lkj</td><td class="mono">t3_1yt7lkj</td><td class="mono">2026-12-25T09:52:57Z</td></tr>
+            <tr><td>r/bettermonsters/new</td><td class="mono">1ysup5d</td><td class="mono">t3_1ysup5d</td><td class="mono">2026-12-24T20:30:05Z</td></tr>
+            <tr><td>r/UnearthedArcana/new</td><td class="mono">1ytf7mw</td><td class="mono">t3_1ytf7mw</td><td class="mono">2026-12-25T17:18:37Z</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><code>seen_ids</code> holds the 15 indexed post ids. Each run appends a log entry; the file keeps the last 50 runs. Image download status and OCR status are stored per image key such as <code>1yr3v2m_1</code>.</p>
+
+      <h3>Cached images and OCR</h3>
+      <p>If <code>images/&lt;post_id&gt;_&lt;n&gt;.&lt;ext&gt;</code> already looks like a real image file, the downloader leaves it in place and records status <code>cached</code>. OCR text under <code>ocr/</code> is reused unless the post is refreshed. A later run therefore does not re-download or re-OCR unchanged pages.</p>
+
+      <h3>--refresh-id, --full, and --creator</h3>
+      <ul>
+        <li><code>--refresh-id 1yr3v2m</code> re-extracts that one post from its raw snapshot and forces image download/OCR for it. The sample log shows refresh runs for <code>1yr3v2m</code> and <code>1ysup5d</code>.</li>
+        <li><code>--full</code> rebuilds every record from <code>raw/posts</code>, ignoring the skip-if-already-indexed path.</li>
+        <li><code>sources.json</code> <code>include_ids</code> pins the 15-entry prototype sample. Raw snapshots <code>1p91cpv</code>, <code>1ycs4nv</code>, <code>1yf79xf</code>, and <code>1ysuyrn</code> were ignored as not in <code>include_ids</code>. Pass <code>--include-unlisted</code> to index every saved raw post.</li>
+        <li><code>--creator &lt;handle&gt;</code> is repeatable. Pass one or more handles to index only those creators’ posts. <code>griff-mac</code>, <code>u/griff-mac</code>, and <code>Griff-Mac</code> match the same author. Other authors in <code>raw/posts/</code> are skipped as <code>ignored_other_creator</code>. Records already in the index for other creators stay in place.</li>
+      </ul>
+
+      <h3>Later run</h3>
+      <ol>
+        <li>Fetch the listing pages newer than <code>state.json</code> → <code>sources["r/&lt;sub&gt;/new"].last_seen_id</code>.</li>
+        <li>Save new post JSON files into <code>raw/posts/</code>.</li>
+        <li>Add new ids to <code>sources.json</code> <code>include_ids</code> (or run with <code>--include-unlisted</code>).</li>
+        <li>Run <code>python3 fetch_index.py --incremental</code>.</li>
+      </ol>
+      <div class="callout green">
+        <strong>Zero duplicates.</strong> Incremental mode adds only unseen post ids. The second sample incremental run at 2026-12-25T21:37:20Z skipped all 15 already-indexed ids and added none.
+      </div>
+    </section>
+
+    <section class="section" id="prompts">
+      <p class="section-label">06</p>
+      <h2>Reproducible prompts for another agent</h2>
+      <p>Copy a prompt into another agent that can WebFetch Reddit JSON, download <code>i.redd.it</code> images, and run local OCR. Resource files for this sample live under <a href="#resources">Resources</a>.</p>
+
+      <div class="prompt-block">
+        <div class="prompt-head">
+          <h3>1. Initial bootstrap</h3>
+          <button type="button" class="primary copy-btn" data-copy="prompt-bootstrap">Copy</button>
+        </div>
+        <pre class="prompt" id="prompt-bootstrap">You are building an offline index of D&amp;D homebrew posted natively on Reddit.
+
+Goal: retrieve posts, classify each as text_in_comment, text_in_post, image_gallery, or image_only, preserve the Reddit permalink and every labeled outbound link, transcribe image-only rules text, and write index.json.
+
+Working retrieval path (verified 25 Dec 2026):
+- Direct curl/Python to https://www.reddit.com/r/&lt;sub&gt;/new.json returns 403. Use WebFetch (or an equivalent fetch that Reddit does not block).
+- Listing pages are truncated around 100 KB. Use limit=8 to 10 (limit=4 to 6 for r/DnDHomebrew) and follow the `after` cursor as `&amp;after=t3_&lt;last id&gt;`.
+- Fetch each post as https://www.reddit.com/r/&lt;sub&gt;/comments/&lt;id&gt;.json?sort=old&amp;limit=40 and save the JSON to raw/posts/&lt;id&gt;.json.
+- Download full images from i.redd.it with a browser User-Agent. Use preview.redd.it only with the signed ?s= URL from the post JSON.
+- RSS returned 404/429. old.reddit.com redirected to login. Reddit search.json timed out. PullPush returned 429. Arctic Shift returned 500. Do not rely on those.
+- Discover extra posts with web search queries such as:
+  site:reddit.com/r/TheGriffonsSaddlebag "requires attunement"
+  site:reddit.com "Wondrous item" "requires attunement" homebrew
+  site:reddit.com/r/UnearthedArcana "Wondrous item" "requires attunement"
+  site:reddit.com/r/dndmonsters "Armor Class" "Hit Points" "Challenge"
+  site:reddit.com/r/Loottavern stat block
+
+Subreddits to list: r/TheGriffonsSaddlebag, r/bettermonsters, r/dndmonsters, r/UnearthedArcana, r/DnDHomebrew, r/Loottavern, r/SpectreCreations.
+
+On r/TheGriffonsSaddlebag, keep item posts (titles like "{The Griffon's Saddlebag} &lt;Name&gt; | Weapon (whip)", flairs like "Weapon - Rare A*"). Skip flairs Saddleday, Question, Item Discussion, Item Search, Vacation/Community Feature unless wanted.
+
+Classification:
+1. text_in_post: selftext longer than 200 characters with at least 2 rules markers (requires attunement, Wondrous item, Weapon (, Armor (, Rune (, Armor Class, Hit Points, Challenge N, CR N, Actions, rarity words).
+2. text_in_comment: OP comment longer than 150 characters with at least 2 markers. Prefer top-level, highest score. On r/UnearthedArcana keep u/unearthedarcana_bot pointer comments in bot_pointers.
+3. image_gallery: gallery_data present and no rules text in body or OP comment.
+4. image_only: single i.redd.it image and no rules text in body or OP comment.
+
+For image_gallery / image_only:
+- Install tesseract if needed: sudo apt-get update &amp;&amp; sudo apt-get install -y tesseract-ocr
+- Run: tesseract &lt;image&gt; out --psm 3
+- Open the downloaded image, correct OCR mistakes (stylized titles, accents, multi-column pages), and save transcripts/&lt;post_id&gt;.txt.
+
+Then run the indexer (fetch_index.py). Default mode is incremental. Records are keyed by Reddit post id. Keep permalinks, labeled outbound links from body_html, OP comments, and gallery outbound_url fields.
+
+To index only specific creators, pass --creator once per handle. The flag accepts u/griff-mac or griff-mac, is case-insensitive, and is repeatable:
+  python3 fetch_index.py --creator griff-mac
+  python3 fetch_index.py --creator u/Gerhartus --creator Oh_Hi_Mark_
+
+Do not invent stats, URLs, or rules text. If a field is missing, leave it empty.</pre>
+      </div>
+
+      <div class="prompt-block">
+        <div class="prompt-head">
+          <h3>2. Incremental update</h3>
+          <button type="button" class="primary copy-btn" data-copy="prompt-incremental">Copy</button>
+        </div>
+        <pre class="prompt" id="prompt-incremental">Update an existing Reddit D&amp;D homebrew offline index. Process only posts newer than the watermarks in state.json. Do not create duplicate records.
+
+Read state.json. For each source key shaped like r/&lt;sub&gt;/new, note last_seen_id, last_seen_fullname, and last_seen_posted_utc.
+
+Known sample watermarks from the 25 Dec 2026 run (replace with whatever state.json currently holds):
+- r/TheGriffonsSaddlebag/new last_seen_id 1yr3v2m posted 2026-12-22T16:02:27Z
+- r/dndmonsters/new last_seen_id 1yt7lkj posted 2026-12-25T09:52:57Z
+- r/bettermonsters/new last_seen_id 1ysup5d posted 2026-12-24T20:30:05Z
+- r/UnearthedArcana/new last_seen_id 1ytf7mw posted 2026-12-25T17:18:37Z
+- r/SpectreCreations/new last_seen_id 13sfto2 posted 2023-05-26T15:11:38Z
+
+Steps:
+1. WebFetch https://www.reddit.com/r/&lt;sub&gt;/new.json?limit=8 to 10. Page with after=t3_&lt;id&gt; until you reach posts at or older than last_seen_id / last_seen_posted_utc.
+2. For each new post id not in state.json seen_ids and not already in index.json, fetch https://www.reddit.com/r/&lt;sub&gt;/comments/&lt;id&gt;.json?sort=old&amp;limit=40 and save raw/posts/&lt;id&gt;.json.
+3. Add the new ids to sources.json include_ids, or run with --include-unlisted.
+4. Run: python3 fetch_index.py --incremental
+   Optional: python3 fetch_index.py --incremental --creator griff-mac
+   --creator is repeatable, accepts handles with or without u/, and matches case-insensitively. Posts by other authors are skipped as ignored_other_creator.
+5. Confirm the run log shows added ids only for new posts, skipped_already_indexed for the old ids, and duplicate post_ids in index: 0.
+
+Reuse cached files under images/ and ocr/. Do not re-download an image that is already a valid local file. Do not re-run OCR when ocr/&lt;key&gt;.txt already exists, unless you pass --refresh-id &lt;post_id&gt;.
+
+Use --refresh-id &lt;post_id&gt; only to re-extract one post. Use --full only to rebuild every record from raw/posts.
+
+Keep Reddit permalinks and labeled outbound links. Do not invent missing rules text.</pre>
+      </div>
+
+      <div class="prompt-block">
+        <div class="prompt-head">
+          <h3>3. Image-only stat-block transcription / verification</h3>
+          <button type="button" class="primary copy-btn" data-copy="prompt-ocr">Copy</button>
+        </div>
+        <pre class="prompt" id="prompt-ocr">Transcribe and verify an image-only or image-gallery D&amp;D homebrew post.
+
+Input: a Reddit post id, the downloaded gallery/image files (images/&lt;post_id&gt;_&lt;n&gt;.png|jpg|jpeg), and any existing tesseract output in ocr/.
+
+Procedure:
+1. Open every downloaded page. Cover pages may contain little rules text (example: Jólakötturinn page 1 OCR recorded 6 words; Ember of a Forgotten God page 1 OCR recorded 0 words). Later pages usually hold the stat block or item card.
+2. If tesseract is missing: sudo apt-get update &amp;&amp; sudo apt-get install -y tesseract-ocr
+3. Run tesseract &lt;image&gt; out --psm 3 for each page. Tesseract 5.5.0 reads stat-block pages well and commonly errs on stylized titles, accented names, and multi-column layouts.
+4. Compare the OCR text against the image, line by line. Correct names, numbers, accented characters, column order, and dropped headings. Do not invent lines that are not on the image.
+5. Write the checked transcription to transcripts/&lt;post_id&gt;.txt. The indexer uses that file as rules_text with rules_source "image transcription: tesseract OCR, checked against the downloaded image". If the transcript is missing, it falls back to raw OCR marked "raw tesseract OCR (not checked)".
+6. Preserve gallery captions and outbound_url values as labeled links. Keep the Reddit permalink.
+7. Report OCR word counts per page and list every correction you made against the image.
+
+Sample pages from the 25 Dec 2026 index:
+- 1ysup5d It-That-Divides (r/bettermonsters): 3 pages, OCR words 308 / 760 / 214
+- 1yqaedo Jólakötturinn (r/dndmonsters): 4 pages, OCR words 6 / 395 / 632 / 223
+- 1ytf7mw Ember of a Forgotten God (r/UnearthedArcana): 2 pages, OCR words 0 / 277
+- 13sfto2 Thieves' Cant Rune: Swim (r/SpectreCreations): 3 pages, OCR words 13 / 56 / 23</pre>
+      </div>
+    </section>
+
+    <section class="section" id="resources">
+      <p class="section-label">07</p>
+      <h2>Resources</h2>
+      <p>These files are the live-test artifacts. Open or download them directly from this GitHub Pages folder.</p>
+      <ul class="res-list">
+        <li><a href="resources/fetch_index.py">fetch_index.py</a><span>Incremental indexer CLI. Builds index.json from raw Reddit post snapshots.</span></li>
+        <li><a href="resources/PLAYBOOK.md">PLAYBOOK.md</a><span>Verified retrieval, search, OCR, and incremental-run notes from 25 December 2026.</span></li>
+        <li><a href="resources/sources.json">sources.json</a><span>include_ids for the 15-entry prototype sample.</span></li>
+        <li><a href="resources/probe_results.json">probe_results.json</a><span>curl/Python endpoint probe results, probed_utc 2026-12-25T21:38:13Z.</span></li>
+        <li><a href="resources/state.json">state.json</a><span>seen_ids, per-subreddit watermarks, image/OCR status, and run log.</span></li>
+        <li><a href="resources/index.json">index.json</a><span>15 indexed records with rules text, permalinks, images, and outbound links.</span></li>
+      </ul>
+    </section>
+  </div>
+
+  <script>
+    var LOCAL_IMAGES = {
+      "1yr3v2m": "images/1yr3v2m_1.png",
+      "1yqaut3": "images/1yqaut3_1.png",
+      "1ysup5d": "images/1ysup5d_1.jpeg",
+      "1yqaedo": "images/1yqaedo_1.png",
+      "1ytf7mw": "images/1ytf7mw_1.png",
+      "13sfto2": "images/13sfto2_1.jpg"
+    };
+
+    function esc(s) {
+      return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+        return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+      });
+    }
+
+    function fmtLabel(f) {
+      return {
+        text_in_comment: "Text in comment",
+        text_in_post: "Text in post",
+        image_gallery: "Image gallery",
+        image_only: "Image only"
+      }[f] || f;
+    }
+
+    function haystack(r) {
+      var links = (r.outbound_links || []).map(function (l) { return l.label + " " + l.url; }).join(" ");
+      var bots = (r.bot_pointers || []).map(function (l) { return l.label + " " + l.url; }).join(" ");
+      return [r.name, r.title, r.creator, r.subreddit, r.rules_text, r.post_body, r.category, r.rarity, r.cr, r.post_id, links, bots].join(" ").toLowerCase();
+    }
+
+    function recordCard(r) {
+      var local = LOCAL_IMAGES[r.post_id];
+      var img = local ? '<img class="thumb" src="' + esc(local) + '" alt="' + esc(r.name) + ' sample image">' : "";
+      var links = (r.outbound_links || []).map(function (l) {
+        return '<li><a href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.label) + "</a> <span class=\"meta\">(" + esc(l.found_in) + ")</span></li>";
+      }).join("");
+      var bots = (r.bot_pointers || []).map(function (l) {
+        return '<li><a href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.label) + "</a> <span class=\"meta\">(" + esc(l.found_in) + ")</span></li>";
+      }).join("");
+      var imageLinks = (r.images || []).map(function (im) {
+        return "<li>page " + esc(im.page) + ': <a href="' + esc(im.reddit_url) + '" target="_blank" rel="noopener">' + esc(im.reddit_url) + "</a></li>";
+      }).join("");
+      return '<article class="record" id="' + esc(r.post_id) + '">' +
+        "<h3>" + esc(r.name) + "</h3>" +
+        '<div class="chips"><span class="chip fmt-' + esc(r.content_format) + '">' + esc(fmtLabel(r.content_format)) + "</span>" +
+        '<span class="chip">' + esc(r.subreddit) + "</span>" +
+        '<span class="chip">' + esc(r.creator) + "</span>" +
+        (r.category ? '<span class="chip">' + esc(r.category) + "</span>" : "") +
+        (r.rarity ? '<span class="chip">' + esc(r.rarity) + "</span>" : "") +
+        (r.cr ? '<span class="chip">CR ' + esc(r.cr) + "</span>" : "") +
+        (r.attunement ? '<span class="chip">' + esc(r.attunement) + "</span>" : "") +
+        "</div>" +
+        '<p class="meta">' + esc(r.title) + "<br>Posted " + esc(r.posted_pt) + " · score " + esc(r.score) +
+        ' · post id <code>' + esc(r.post_id) + "</code> · " +
+        '<a href="' + esc(r.reddit_permalink) + '" target="_blank" rel="noopener">Reddit permalink</a>' +
+        (r.rules_source ? " · rules: " + esc(r.rules_source) : "") + "</p>" +
+        img +
+        "<details><summary>Full rules text</summary><pre class=\"rules\">" + esc(r.rules_text || "(none)") + "</pre></details>" +
+        (imageLinks ? "<details><summary>Reddit image URLs (" + (r.images || []).length + ")</summary><ul class=\"links\">" + imageLinks + "</ul></details>" : "") +
+        "<details><summary>Outbound links (" + (r.outbound_links || []).length + ")</summary>" +
+        (links ? '<ul class="links">' + links + "</ul>" : '<p class="meta">none</p>') + "</details>" +
+        (bots ? "<details><summary>Bot pointers (" + (r.bot_pointers || []).length + ")</summary><ul class=\"links\">" + bots + "</ul></details>" : "") +
+        "</article>";
+    }
+
+    function applyFilters(recs) {
+      var q = document.getElementById("q").value.trim().toLowerCase();
+      var ff = document.getElementById("ffmt").value;
+      var fs = document.getElementById("fsub").value;
+      var fc = document.getElementById("fcreator").value;
+      var ft = document.getElementById("ftype").value;
+      var terms = q.split(/\s+/).filter(Boolean);
+      var out = recs.filter(function (r) {
+        if (ff && r.content_format !== ff) return false;
+        if (fs && r.subreddit !== fs) return false;
+        if (fc && r.creator !== fc) return false;
+        if (ft && r.category !== ft) return false;
+        if (terms.length) {
+          var hay = haystack(r);
+          if (!terms.every(function (t) { return hay.indexOf(t) !== -1; })) return false;
+        }
+        return true;
+      });
+      document.getElementById("count").textContent = out.length + " of " + recs.length + " shown";
+      document.getElementById("list").innerHTML = out.map(recordCard).join("") || '<p class="empty">No matches.</p>';
+      var tbody = document.querySelector("#tbl tbody");
+      tbody.innerHTML = out.map(function (r, i) {
+        return "<tr><td>" + (i + 1) + '</td><td><a href="#' + esc(r.post_id) + '">' + esc(r.name) + "</a></td><td>" +
+          esc(fmtLabel(r.content_format)) + "</td><td>" + esc(r.subreddit) + "</td><td>" + esc(r.creator) +
+          "</td><td>" + esc(r.posted_pt) + '</td><td><a href="' + esc(r.reddit_permalink) + '" target="_blank" rel="noopener">link</a></td></tr>';
+      }).join("");
+    }
+
+    function fillSelect(id, values) {
+      var sel = document.getElementById(id);
+      var seen = {};
+      values.forEach(function (v) { if (v) seen[v] = true; });
+      Object.keys(seen).sort().forEach(function (v) {
+        var o = document.createElement("option");
+        o.value = v;
+        o.textContent = v;
+        sel.appendChild(o);
+      });
+    }
+
+    function copyFrom(id, btn) {
+      var text = document.getElementById(id).textContent;
+      function done() {
+        btn.textContent = "Copied";
+        setTimeout(function () { btn.textContent = "Copy"; }, 1400);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(function () { fallbackCopy(text); done(); });
+      } else {
+        fallbackCopy(text);
+        done();
+      }
+    }
+
+    function fallbackCopy(text) {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+
+    document.querySelectorAll(".copy-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () { copyFrom(btn.getAttribute("data-copy"), btn); });
+    });
+
+    fetch("resources/index.json").then(function (res) {
+      if (!res.ok) throw new Error("index.json HTTP " + res.status);
+      return res.json();
+    }).then(function (data) {
+      var recs = data.records || [];
+      fillSelect("fsub", recs.map(function (r) { return r.subreddit; }));
+      fillSelect("fcreator", recs.map(function (r) { return r.creator; }));
+      fillSelect("ftype", recs.map(function (r) { return r.category; }));
+      ["q", "ffmt", "fsub", "fcreator", "ftype"].forEach(function (id) {
+        document.getElementById(id).addEventListener("input", function () { applyFilters(recs); });
+        document.getElementById(id).addEventListener("change", function () { applyFilters(recs); });
+      });
+      applyFilters(recs);
+    }).catch(function (err) {
+      document.getElementById("count").textContent = "Could not load resources/index.json: " + err.message;
+    });
+  </script>
+</body>
+</html>
