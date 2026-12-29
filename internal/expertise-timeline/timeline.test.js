@@ -431,7 +431,7 @@ test('DAQRI is on the compute lane for the employer window, and visible story te
   assert.doesNotMatch(forzaRevision.label, api.YEAR_RE);
   const revision = data.revisions.find(r => r.whenLabel === '15 December 2026');
   assert.ok(revision);
-  assert.equal(data.revisions.length, 21);
+  assert.equal(data.revisions.length, 22);
   assert.match(revision.label, /agentic authoring card is no longer a hoped-for pipeline/);
   assert.match(revision.label, /no-code spatial rendering system that AI assistants author through MCP/);
   assert.match(revision.label, /stays off the axis until a start month is known/);
@@ -457,7 +457,7 @@ test('DAQRI is on the compute lane for the employer window, and visible story te
   assert.equal(data.revisions.filter(r => r.whenLabel === '19 December 2026').length, 1);
   assert.equal(data.revisions.filter(r => r.whenLabel === '22 December 2026').length, 1);
   assert.equal(data.revisions.filter(r => r.whenLabel === '25 December 2026').length, 1);
-  assert.equal(data.revisions.filter(r => r.whenLabel === '29 December 2026').length, 1);
+  assert.equal(data.revisions.filter(r => r.whenLabel === '29 December 2026').length, 2);
 
   const state = api.initialState(data);
   state.showYears = true;
@@ -1631,14 +1631,14 @@ test('device-pairing is substantiated from US 9,162,144 B2 and stays off the axi
   assert.equal(api.formatSpan(pairing, true), '');
 });
 
-test('ambient-pairing is a tentative off-axis companion to device-pairing', () => {
+test('ambient-pairing is documented from US 8,843,649 B2 and stays off the axis', () => {
   const ambient = byId('ambient-pairing');
   const pairing = byId('device-pairing');
   assert.ok(ambient);
   assert.equal(ambient.thread, pairing.thread);
   assert.equal(ambient.thread, 'pairing');
   assert.deepEqual(ambient.tracks, ['multidevice']);
-  assert.equal(ambient.trackStatus.multidevice, 'tentative');
+  assert.equal(ambient.trackStatus.multidevice, 'documented');
   assert.equal(ambient.placement, 'undated');
   assert.equal(ambient.start, null);
   assert.equal(ambient.end, null);
@@ -1646,25 +1646,29 @@ test('ambient-pairing is a tentative off-axis companion to device-pairing', () =
   assert.equal(ambient.dateSource, 'none');
   assert.equal(ambient.employerId, '');
   assert.equal(ambient.org, 'Microsoft');
-  assert.deepEqual(ambient.evidence, ['tentative-track']);
-  assert.equal(ambient.evidence.includes('tentative-track'), true);
+  assert.deepEqual(ambient.evidence, ['portfolio-documented']);
+  assert.equal(ambient.evidence.includes('tentative-track'), false);
   assert.equal(ambient.title, 'Pairing nearby devices by shared surroundings');
   assert.equal(ambient.laneCopy.multidevice.title, 'Nearby devices trust each other by sensing the same surroundings');
-  assert.match(ambient.laneCopy.multidevice.subtitle, /TENTATIVE/);
-  assert.match(ambient.summary, /TENTATIVE/);
-  assert.match(ambient.summary, /US 8,843,649 B2/);
-  assert.match(ambient.summary, /sense the same surroundings/);
-  assert.match(ambient.summary, /best guess/);
-  assert.match(ambient.summary, /No shipped-product claim/);
+  assert.equal(ambient.laneCopy.multidevice.subtitle, 'Microsoft patent; product and shipped status unconfirmed');
+  assert.match(ambient.summary, /Microsoft patent US 8,843,649 B2/);
+  assert.match(ambient.summary, /capture the same surroundings/);
+  assert.match(ambient.summary, /Product and shipped status remain unconfirmed/);
   assert.match(ambient.detail.join('\n'), /ambient information/);
   assert.match(ambient.detail.join('\n'), /comparison system/);
   assert.match(ambient.detail.join('\n'), /personal area network/);
-  assert.match(ambient.detail.join('\n'), /Richard Bailey of Seattle/);
-  assert.match(ambient.detail.join('\n'), /middle name/);
+  assert.match(ambient.detail.join('\n'), /passive and active pairing/);
+  assert.match(ambient.detail.join('\n'), /one-to-one to many-to-many/);
+  assert.match(ambient.detail.join('\n'), /Richard confirmed he is the sole inventor/);
+  assert.match(ambient.detail.join('\n'), /Establishment of Pairing Between Communication Devices/);
   assert.match(ambient.detail.join('\n'), /stays off the axis/);
-  assert.match(ambient.caveats.join('\n'), /TENTATIVE/);
-  assert.match(ambient.caveats.join('\n'), /pending Richard's confirmation/);
-  assert.deepEqual(ambient.sources, ['US 8,843,649 B2 on Google Patents']);
+  assert.deepEqual(ambient.caveats, [
+    'Patent filing confirms Microsoft-era multidevice pairing work, not a shipped product or project dates.'
+  ]);
+  assert.deepEqual(ambient.sources, [
+    'Portfolio patent list',
+    'US 8,843,649 B2 on Google Patents'
+  ]);
   const ambientStory = [
     ambient.title,
     ambient.summary,
@@ -1677,6 +1681,8 @@ test('ambient-pairing is a tentative off-axis companion to device-pairing', () =
   ].join('\n');
   assert.doesNotMatch(ambientStory, api.YEAR_RE);
   assert.doesNotMatch(ambientStory, /2012\/0317297/);
+  assert.doesNotMatch(ambientStory, /TENTATIVE|best guess|unconfirmed identity|Richard Bailey of Seattle|middle name/i);
+  assert.doesNotMatch(ambient.summary + ambient.laneCopy.multidevice.subtitle, /\bshipped\b(?! status)/i);
 
   const source = data.sources.find(item => item.label === 'US 8,843,649 B2 on Google Patents');
   assert.ok(source);
@@ -1686,8 +1692,9 @@ test('ambient-pairing is a tentative off-axis companion to device-pairing', () =
   assert.ok(question);
   assert.equal(question.priority, 6);
   assert.deepEqual(question.refs, ['magic-leap-devices', 'magic-leap-tools', 'device-pairing', 'ambient-pairing']);
-  assert.match(question.prompt, /Please confirm whether US 8,843,649 B2 is yours/);
-  assert.match(question.prompt, /whether the ambient-pairing idea shipped or stayed a patent/);
+  assert.match(question.prompt, /US 8,843,649 B2 is confirmed as Richard's Microsoft pairing patent/);
+  assert.match(question.prompt, /Did the ambient-pairing idea ship, or did it stay a patent/);
+  assert.doesNotMatch(question.prompt, /confirm whether US 8,843,649 B2 is yours/);
   assert.doesNotMatch(question.prompt, api.YEAR_RE);
   assert.doesNotMatch(question.prompt, /June 2011|September 2014|filed|granted/i);
   assert.match(question.datedNote, /filed June 2011/);
@@ -1698,13 +1705,18 @@ test('ambient-pairing is a tentative off-axis companion to device-pairing', () =
   const props = data.questions.find(item => item.id === 'q-props');
   assert.deepEqual(props.refs, ['tracked-props', 'device-pairing']);
 
-  const revision = data.revisions.find(item => item.whenLabel === '29 December 2026');
+  const priorRevision = data.revisions.find(item => item.whenLabel === '29 December 2026' && /best guess/.test(item.label));
+  assert.ok(priorRevision);
+  assert.match(priorRevision.label, /marked tentative/);
+  const revision = data.revisions.filter(item => item.whenLabel === '29 December 2026').at(-1);
   assert.ok(revision);
-  assert.match(revision.label, /US 8,843,649 B2/);
-  assert.match(revision.label, /ambient-pairing/);
-  assert.match(revision.label, /best guess/);
-  assert.match(revision.label, /marked tentative/);
-  assert.match(revision.label, /until Richard confirms/);
+  assert.match(revision.label, /Richard confirmed that US 8,843,649 B2 is his patent/);
+  assert.match(revision.label, /sole inventor/);
+  assert.match(revision.label, /Establishment of Pairing Between Communication Devices/);
+  assert.match(revision.label, /documented on the multidevice lane/);
+  assert.match(revision.label, /stays off the axis/);
+  assert.match(revision.label, /no shipped claim/);
+  assert.match(revision.label, /asks only whether it shipped/);
   assert.doesNotMatch(revision.label, api.YEAR_RE);
 
   const hidden = api.initialState(data);
@@ -1716,16 +1728,17 @@ test('ambient-pairing is a tentative off-axis companion to device-pairing', () =
   const undatedCard = hiddenModel.undated.find(card => card.id === 'ambient-pairing');
   assert.equal(undatedCard.title, ambient.laneCopy.multidevice.title);
   assert.equal(undatedCard.subtitle, ambient.laneCopy.multidevice.subtitle);
-  assert.equal(undatedCard.mark, 'Guess');
+  assert.equal(undatedCard.mark, '');
   assert.match(hiddenModel.connection, /Same story/);
   assert.match(hiddenModel.connection, /Portable device pairing/);
   assert.match(hiddenModel.connection, /Not a cause/);
   assert.match(hiddenModel.detail.join('\n'), /Context: Microsoft/);
+  assert.match(hiddenModel.detail.join('\n'), /Portfolio patent list/);
   assert.match(hiddenModel.detail.join('\n'), /US 8,843,649 B2 on Google Patents/);
   assert.match(hiddenModel.detail.join('\n'), /Portable device pairing is the same story thread. Not a cause./);
   assert.match(hiddenModel.detail.join('\n'), /Open question: Companion and multiscreen projects/);
-  assert.ok(hiddenModel.chips.includes('Lane is a guess'));
-  assert.equal(hiddenModel.chips.includes('Portfolio'), false);
+  assert.ok(hiddenModel.chips.includes('Portfolio'));
+  assert.equal(hiddenModel.chips.includes('Lane is a guess'), false);
   assert.doesNotMatch(hiddenModel.detail.join('\n'), api.YEAR_RE);
   assert.doesNotMatch(api.flatten(hiddenModel).join('\n'), api.YEAR_RE);
   assert.doesNotMatch(api.popoutLines(data, ambient, false).join('\n'), api.YEAR_RE);
@@ -1743,7 +1756,7 @@ test('ambient-pairing is a tentative off-axis companion to device-pairing', () =
   assert.doesNotMatch(storyOnly(shownModel.detail.join('\n')), api.YEAR_RE);
   assert.doesNotMatch(storyOnly(api.popoutLines(data, ambient, true).join('\n')), api.YEAR_RE);
   assert.match(api.popoutLines(data, ambient, true).join('\n'), /Context: Microsoft/);
-  assert.match(api.popoutLines(data, ambient, true).join('\n'), /Guess/);
+  assert.doesNotMatch(api.popoutLines(data, ambient, true).join('\n'), /Guess/);
   assert.equal(api.formatSpan(ambient, true), '');
 
   hidden.selected = 'device-pairing';
