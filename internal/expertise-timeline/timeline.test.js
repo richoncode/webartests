@@ -90,7 +90,7 @@ test('chronology and source rules stay consistent', () => {
   assert.ok(byId('azure-storage').sources.includes('Richard, chat answer 2026-11-21/22'));
   const azureOutcome = data.questions.find(q => q.id === 'q-azure-outcome');
   assert.ok(azureOutcome);
-  assert.equal(azureOutcome.priority, 13);
+  assert.equal(azureOutcome.priority, 14);
   assert.deepEqual(azureOutcome.refs, ['azure-storage']);
   assert.match(azureOutcome.prompt, /Did the crash stop after the replication-and-reboot fix, and was that fix your design, your implementation, or the team's\?/);
   assert.doesNotMatch(azureOutcome.prompt, /weekly/);
@@ -212,11 +212,11 @@ test('original Xbox ATG is a separate portfolio project from Forza', () => {
 
   const question = data.questions.find(item => item.id === 'q-xbox-atg');
   assert.ok(question);
-  assert.equal(question.priority, 14);
-  assert.equal(data.questions[12].id, 'q-azure-outcome');
-  assert.equal(data.questions[12].priority, 13);
-  assert.equal(data.questions[12].prompt, 'Did the crash stop after the replication-and-reboot fix, and was that fix your design, your implementation, or the team\'s?');
-  assert.equal(data.questions[13].id, 'q-xbox-atg');
+  assert.equal(question.priority, 15);
+  assert.equal(data.questions[13].id, 'q-azure-outcome');
+  assert.equal(data.questions[13].priority, 14);
+  assert.equal(data.questions[13].prompt, 'Did the crash stop after the replication-and-reboot fix, and was that fix your design, your implementation, or the team\'s?');
+  assert.equal(data.questions[14].id, 'q-xbox-atg');
   assert.deepEqual(question.refs, ['xbox-atg', 'forza']);
   assert.equal(question.prompt, 'Your name is in the original Xbox dashboard\'s hidden team credits, but the portfolio dates your Xbox ATG and Forza work from January 2002. Did you join the Xbox team before the November 2001 launch, and what did you work on that got you into those credits?');
   assert.match(question.datedNote, /January 2002 – May 2005/);
@@ -249,8 +249,8 @@ test('original Xbox ATG is a separate portfolio project from Forza', () => {
 
   const forzaUi = data.questions.find(item => item.id === 'q-forza-ui-data');
   assert.ok(forzaUi);
-  assert.equal(forzaUi.priority, 15);
-  assert.equal(data.questions[14].id, 'q-forza-ui-data');
+  assert.equal(forzaUi.priority, 16);
+  assert.equal(data.questions[15].id, 'q-forza-ui-data');
   assert.deepEqual(forzaUi.refs, ['forza']);
   assert.equal(forzaUi.prompt, 'At Forza, what did the UI data describe (screen layout, navigation flow, bindings to live game data?), and did designers edit it in a dedicated tool or by hand?');
   assert.equal(data.answered.some(item => item.id === 'q-forza-ui-data'), false);
@@ -403,7 +403,7 @@ test('DAQRI is on the compute lane for the employer window, and visible story te
   const hiddenQuestions = api.viewModel(data, yearsOff).questions.map(q => q.ask + '\n' + q.prompt).join('\n');
   assert.doesNotMatch(hiddenQuestions, api.YEAR_RE);
 
-  assert.equal(data.questions.length, 18);
+  assert.equal(data.questions.length, 19);
   assert.equal(data.questions.find(q => q.id === 'q-azure-outcome').prompt, 'Did the crash stop after the replication-and-reboot fix, and was that fix your design, your implementation, or the team\'s?');
   assert.equal(data.questions.find(q => q.id === 'q-xbox-atg').prompt, 'Your name is in the original Xbox dashboard\'s hidden team credits, but the portfolio dates your Xbox ATG and Forza work from January 2002. Did you join the Xbox team before the November 2001 launch, and what did you work on that got you into those credits?');
   assert.equal(data.questions.find(q => q.id === 'q-forza-ui-data').prompt, 'At Forza, what did the UI data describe (screen layout, navigation flow, bindings to live game data?), and did designers edit it in a dedicated tool or by hand?');
@@ -431,7 +431,7 @@ test('DAQRI is on the compute lane for the employer window, and visible story te
   assert.doesNotMatch(forzaRevision.label, api.YEAR_RE);
   const revision = data.revisions.find(r => r.whenLabel === '15 December 2026');
   assert.ok(revision);
-  assert.equal(data.revisions.length, 22);
+  assert.equal(data.revisions.length, 23);
   assert.match(revision.label, /agentic authoring card is no longer a hoped-for pipeline/);
   assert.match(revision.label, /no-code spatial rendering system that AI assistants author through MCP/);
   assert.match(revision.label, /stays off the axis until a start month is known/);
@@ -458,6 +458,7 @@ test('DAQRI is on the compute lane for the employer window, and visible story te
   assert.equal(data.revisions.filter(r => r.whenLabel === '22 December 2026').length, 1);
   assert.equal(data.revisions.filter(r => r.whenLabel === '25 December 2026').length, 1);
   assert.equal(data.revisions.filter(r => r.whenLabel === '29 December 2026').length, 2);
+  assert.equal(data.revisions.filter(r => r.whenLabel === '1 January 2027').length, 1);
 
   const state = api.initialState(data);
   state.showYears = true;
@@ -976,7 +977,7 @@ test('each block titles the work that belongs on its lane', () => {
   assert.equal(agenticBar.headline, agentic.laneCopy.authoring.title);
   assert.doesNotMatch(agenticBar.headline, /Agentic authoring pipelines/);
   const agenticQuestion = data.questions.find(q => q.id === 'q-agentic');
-  assert.equal(agenticQuestion.priority, 11);
+  assert.equal(agenticQuestion.priority, 12);
   assert.equal(agenticQuestion.ask, 'Two different agent stories');
   assert.deepEqual(agenticQuestion.refs, ['quintar-agent', 'agentic-authoring']);
   assert.equal(agenticQuestion.prompt, 'The authoring system is agentic and no-code: the person and the agent hold intent, and a deterministic layer validates and guides without designing. The draft treats that system as a separate thread from the fan-question agent. Is that split right?');
@@ -1302,9 +1303,9 @@ test('the fifth lane traces world models from physical simulation to learned mod
   const cadQ = data.questions.find(q => q.id === 'q-daqri-cad');
   const meshQ = data.questions.find(q => q.id === 'q-magic-leap-mesh');
   const dateQ = data.answered.find(q => q.id === 'q-learned-world-dates');
-  assert.equal(toolQ.priority, 16);
-  assert.equal(cadQ.priority, 17);
-  assert.equal(meshQ.priority, 18);
+  assert.equal(toolQ.priority, 17);
+  assert.equal(cadQ.priority, 18);
+  assert.equal(meshQ.priority, 19);
   assert.equal(data.questions.some(q => q.id === 'q-learned-world-dates'), false);
   assert.ok(dateQ);
   assert.equal(dateQ.status, 'answered');
@@ -1576,7 +1577,7 @@ test('device-pairing is substantiated from US 9,162,144 B2 and stays off the axi
 
   const question = data.questions.find(item => item.id === 'q-props');
   assert.ok(question);
-  assert.equal(question.priority, 3);
+  assert.equal(question.priority, 4);
   assert.deepEqual(question.refs, ['tracked-props', 'device-pairing']);
   assert.match(question.prompt, /Tracking-enabled prop devices/);
   assert.match(question.prompt, /US 9,162,144 B2 is confirmed as Microsoft-assigned multidevice work/);
@@ -1690,7 +1691,7 @@ test('ambient-pairing is documented from US 8,843,649 B2 and stays off the axis'
 
   const question = data.questions.find(item => item.id === 'q-companion');
   assert.ok(question);
-  assert.equal(question.priority, 6);
+  assert.equal(question.priority, 7);
   assert.deepEqual(question.refs, ['magic-leap-devices', 'magic-leap-tools', 'device-pairing', 'ambient-pairing']);
   assert.match(question.prompt, /US 8,843,649 B2 is confirmed as Richard's Microsoft pairing patent/);
   assert.match(question.prompt, /Did the ambient-pairing idea ship, or did it stay a patent/);
@@ -1763,4 +1764,116 @@ test('ambient-pairing is documented from US 8,843,649 B2 and stays off the axis'
   const pairingHidden = api.viewModel(data, hidden);
   assert.match(pairingHidden.connection, /Pairing nearby devices by shared surroundings/);
   assert.match(pairingHidden.detail.join('\n'), /Pairing nearby devices by shared surroundings is the same story thread. Not a cause./);
+});
+
+test('xbox-one-audio is a confirmed compute bar with a borrowed Kinect-era window', () => {
+  const audio = byId('xbox-one-audio');
+  const kinect = byId('kinect');
+  assert.ok(audio);
+  assert.equal(audio.thread, 'xbox-one-audio');
+  assert.notEqual(audio.thread, kinect.thread);
+  assert.deepEqual(audio.tracks, ['compute']);
+  assert.equal(audio.trackStatus.compute, 'documented');
+  assert.equal(audio.placement, 'axis');
+  assert.equal(audio.start, '2011-05');
+  assert.equal(audio.end, '2015-03');
+  assert.equal(audio.start, kinect.start);
+  assert.equal(audio.end, kinect.end);
+  assert.equal(audio.current, false);
+  assert.equal(audio.dateStatus, 'tentative');
+  assert.equal(audio.dateSource, 'project');
+  assert.equal(audio.employerId, 'ms2');
+  assert.equal(audio.org, 'Microsoft');
+  assert.deepEqual(audio.evidence, ['confirmed-by-richard', 'tentative-date']);
+  assert.equal(audio.title, "Keeping a console's dedicated audio chip busy");
+  assert.equal(audio.laneCopy.compute.title, "Keeping a console's dedicated audio chip busy");
+  assert.equal(audio.laneCopy.compute.subtitle, 'Matching spatial-audio work to a dedicated 3D-voice processor');
+  assert.match(audio.summary, /Xbox One/);
+  assert.match(audio.summary, /dedicated audio processing chip/);
+  assert.match(audio.summary, /196 3D voices at once/);
+  assert.match(audio.detail.join('\n'), /maximize the use of the dedicated audio processing chip/);
+  assert.match(audio.detail.join('\n'), /Neural Engine/);
+  assert.match(audio.detail.join('\n'), /Forza spatial audio/);
+  assert.match(audio.detail.join('\n'), /story link, not a cause/);
+  assert.match(audio.detail.join('\n'), /separate thread from the Kinect-era body-tracking work/);
+  assert.match(audio.caveats.join('\n'), /borrowed from the Kinect-era project record/);
+  assert.match(audio.caveats.join('\n'), /not a confirmed month range for the audio work/);
+  assert.deepEqual(audio.sources, ["Richard's own account (31 December 2026)"]);
+  const audioStory = [
+    audio.title,
+    audio.summary,
+    audio.short,
+    audio.org,
+    audio.detail.join('\n'),
+    audio.caveats.join('\n'),
+    audio.laneCopy.compute.title,
+    audio.laneCopy.compute.subtitle
+  ].join('\n');
+  assert.doesNotMatch(audioStory, api.YEAR_RE);
+  assert.doesNotMatch(audio.summary + audio.title + audio.laneCopy.compute.title, /\bshipped\b/i);
+  assert.match(audio.caveats.join('\n'), /No shipped claim/);
+
+  const question = data.questions.find(item => item.id === 'q-xbox-one-audio');
+  assert.ok(question);
+  assert.equal(question.priority, 2);
+  assert.equal(data.questions[1].id, 'q-xbox-one-audio');
+  assert.deepEqual(question.refs, ['xbox-one-audio']);
+  assert.equal(question.prompt, 'Xbox One audio chip: was this inside the same Kinect-era role window, or a separate stretch? Was the work at the system level (shared by every game) or for specific titles, and did it ship with the console?');
+  assert.doesNotMatch(question.ask + question.prompt, api.YEAR_RE);
+  assert.match(question.datedNote, /May 2011/);
+  assert.match(question.datedNote, /March 2015/);
+  assert.match(question.datedNote, /not a confirmed range for the Xbox One audio work/);
+
+  const revision = data.revisions.find(item => item.whenLabel === '1 January 2027');
+  assert.ok(revision);
+  assert.match(revision.label, /Richard confirmed/);
+  assert.match(revision.label, /Xbox One/);
+  assert.match(revision.label, /196 3D voices at once/);
+  assert.match(revision.label, /confirmed by Richard/);
+  assert.match(revision.label, /dates are a guess/);
+  assert.match(revision.label, /Kinect-era project record/);
+  assert.match(revision.label, /no shipped claim/);
+  assert.doesNotMatch(revision.label, api.YEAR_RE);
+
+  const hidden = api.initialState(data);
+  hidden.showYears = false;
+  hidden.selected = 'xbox-one-audio';
+  const hiddenModel = api.viewModel(data, hidden);
+  const hiddenBar = hiddenModel.lanes.find(lane => lane.id === 'compute').bars.find(bar => bar.id === 'xbox-one-audio');
+  assert.ok(hiddenBar);
+  assert.equal(hiddenBar.dashed, true);
+  assert.equal(hiddenBar.when, '');
+  assert.match(hiddenModel.detail.join('\n'), /Context: Microsoft/);
+  assert.match(hiddenModel.detail.join('\n'), /Richard's own account \(31 December/);
+  assert.match(hiddenModel.detail.join('\n'), /Open question: Xbox One audio chip window and scope/);
+  assert.ok(hiddenModel.chips.includes('Richard'));
+  assert.ok(hiddenModel.chips.includes('Date is a guess'));
+  assert.equal(hiddenModel.chips.includes('Lane is a guess'), false);
+  assert.doesNotMatch(hiddenModel.detail.join('\n'), api.YEAR_RE);
+  assert.doesNotMatch(api.flatten(hiddenModel).join('\n'), api.YEAR_RE);
+  assert.doesNotMatch(api.popoutLines(data, audio, false).join('\n'), api.YEAR_RE);
+  assert.equal(hiddenModel.questions.find(item => item.ask.endsWith('Xbox One audio chip window and scope')).dated, '');
+  assert.doesNotMatch(hiddenModel.questions.map(item => item.prompt).join('\n'), api.YEAR_RE);
+
+  const shown = api.initialState(data);
+  shown.showYears = true;
+  shown.selected = 'xbox-one-audio';
+  shown.viewStart = 2011 * 12;
+  shown.visibleMonths = 48;
+  shown.trackWidth = 1400;
+  const shownModel = api.viewModel(data, shown);
+  const bar = shownModel.lanes.find(lane => lane.id === 'compute').bars.find(item => item.id === 'xbox-one-audio');
+  assert.ok(bar);
+  assert.equal(bar.dashed, true);
+  assert.equal(bar.headline, audio.laneCopy.compute.title);
+  assert.equal(bar.when, api.formatSpan(audio, true));
+  assert.match(bar.when, /May 2011/);
+  assert.match(bar.when, /March 2015/);
+  assert.equal(shownModel.questions.find(item => item.ask.endsWith('Xbox One audio chip window and scope')).dated, question.datedNote);
+  assert.match(shownModel.detail.join('\n'), /May 2011/);
+  assert.match(api.popoutLines(data, audio, true).join('\n'), /May 2011/);
+  assert.match(api.popoutLines(data, audio, true).join('\n'), /Guess/);
+  assert.doesNotMatch(api.popoutLines(data, audio, false).join('\n'), api.YEAR_RE);
+  assert.equal(kinect.dateStatus, 'portfolio-documented');
+  assert.equal(kinect.tracks.includes('authoring'), true);
 });
