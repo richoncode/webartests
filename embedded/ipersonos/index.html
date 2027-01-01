@@ -112,6 +112,9 @@
   table.tracker td.mode { color: #fff; font-weight: 650; }
   table.tracker td.mode .id { display: block; font-weight: 500; color: #888; font-family: 'SF Mono', 'Fira Code', ui-monospace, monospace; font-size: 11px; margin-top: 2px; }
   .empty { display: none; color: #888; font-size: 14px; margin: 0 0 18px; }
+  details.phrases { margin-top: 6px; }
+  details.phrases summary { cursor: pointer; color: #5b9bd5; font-size: 12px; min-height: 32px; }
+  details.phrases ul { margin: 6px 0 0 16px; color: #aaa; font-size: 12px; line-height: 1.5; }
 
   .cards { display: none; flex-direction: column; gap: 10px; margin: 8px 0 18px; }
   .ucard { background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 16px; padding: 16px 18px; }
@@ -326,6 +329,9 @@
   <div class="callout">
     <strong>Aura listen, design C.</strong> A wake word on the Aura opens a session. Discrete intents are one-shot. Open-ended intents keep the mic on, with a spoken notice and earcon. Cancel by done / cancel / stop, Watch tap, in-app button, 20 s silence, backgrounding, or disconnect. Always-transcribe is off by default.
   </div>
+  <div class="callout">
+    <strong>Matching and collisions.</strong> Fillers such as um, hey, ok, so, can you, and please are stripped. Matching is fuzzy or prefix-based, with <code>&lt;item&gt;</code> and <code>&lt;place&gt;</code> slots. “what’s this” defaults to look_and_ask; read_translate wins if the utterance asks what something says or asks to read or translate. “where am I” means describe_scene; “where are my &lt;item&gt;” means find_item. A mode-specific stop beats a generic stop. Shared stop phrases: done / stop / cancel / never mind / that’s it / ok thanks / that’s all / I’m done / stop listening. Siri uses a curated 2–3 phrases per mode, including the app name. Speech matching is in PR #2, with 89 tests passing.
+  </div>
 
   <ul class="legend" aria-label="Status legend">
     <li><span class="st planned">planned</span> not started</li>
@@ -393,7 +399,7 @@
   <div class="cards" id="tracker-cards"></div>
 
   <div class="callout orange">
-    <strong>Current truth, Dec 31, 2026, 10:30 PM PT.</strong> The nine scenario modes are in the stacked PR. They are built and pass unit tests with a mock model. None is hardware-verified. Debug still displays the frame. Aura listen is in PR #2: code complete, wake word is a stub, awaiting device verification. A real person-detection model, a live Translation session, and the HealthKit write are still open.
+    <strong>Current truth, Dec 31, 2026, 10:30 PM PT.</strong> The nine scenario modes are in the stacked PR. They are built and pass unit tests with a mock model. None is hardware-verified. Debug still displays the frame. Aura listen and the expanded speech phrases are in PR #2: code complete, wake word is a stub, awaiting device verification, 89 tests passing. A real person-detection model, a live Translation session, and the HealthKit write are still open.
   </div>
 
   <h2 id="services">Shared services</h2>
@@ -602,7 +608,8 @@ const MODES = [
     name: "Look and ask",
     does: "Answer a spoken or tapped “what is this” from one still.",
     trigger: "Glasses button, Watch tap, or voice",
-    speech: "“what am I looking at” / “what is this” / “look and ask”",
+    speechShort: ["what am I looking at", "what is this", "what's this", "look and ask"],
+    speechFull: ["what am I looking at", "what is this", "what's this", "what's that", "what am I holding", "look and ask", "tell me about this", "identify this", "what is that"],
     capture: "1 still, medium",
     output: "Speech to the active audio output. Built with a mock model.",
     glasses: "strong",
@@ -616,7 +623,8 @@ const MODES = [
     name: "Remember",
     does: "Save a titled memory of what the camera sees, and recall it from the local log.",
     trigger: "Glasses button or Watch long-press",
-    speech: "“remember this” / “recall” / “what did I save”",
+    speechShort: ["remember this", "save this", "what did I save", "recall"],
+    speechFull: ["remember this", "don't let me forget", "save that", "what did I see earlier", "remember that", "save this", "don't forget this", "what did I save", "recall"],
     capture: "1 still, large",
     output: "Haptic, short speech, searchable memory log. Built with a mock model.",
     glasses: "strong",
@@ -630,7 +638,8 @@ const MODES = [
     name: "Find item",
     does: "Watch for a named item and cue when it is in view.",
     trigger: "Watch or voice sets the target, then starts the mode",
-    speech: "“find the &lt;item&gt;”; stop / cancel",
+    speechShort: ["find the <item>", "where's my <item>", "where are my <item>", "look for <item>"],
+    speechFull: ["find the <item>", "find <item>", "where'd I put my <item>", "where are my <item>", "have you seen my <item>", "where's my <item>", "look for <item>", "I can't find my <item>"],
     capture: "Stream at 2 fps, or a still every N seconds",
     output: "Haptic and optional speech. Built with a mock model.",
     glasses: "ok",
@@ -644,7 +653,8 @@ const MODES = [
     name: "Directions",
     does: "MapKit walking route with landmark phrasing for the next step.",
     trigger: "Start route on Watch or iPhone",
-    speech: "“navigate to &lt;place&gt;” / “directions to &lt;place&gt;”; stop / cancel",
+    speechShort: ["navigate to <place>", "directions to <place>", "take me to <place>", "walk me to <place>"],
+    speechFull: ["navigate to <place>", "directions to <place>", "take me to <place>", "how do I get to <place>", "get me to <place>", "walk me to <place>", "guide me to <place>"],
     capture: "Still every few steps or on Watch tap; stream at 2 fps if supported",
     output: "Speech and Watch turn haptics. Built with a mock model.",
     glasses: "ok",
@@ -658,7 +668,8 @@ const MODES = [
     name: "Read / translate",
     does: "Read text in view and optionally translate it.",
     trigger: "Glasses button or Watch tap",
-    speech: "“read this” / “translate this”",
+    speechShort: ["read this", "translate this", "what's that say", "what does this say"],
+    speechFull: ["read this", "translate this", "what's that say", "what does this say", "read it to me", "what's that in English", "what does it say", "translate that", "read that"],
     capture: "1 still, large or full",
     output: "Speech of the source text. Live translation is stubbed, so speech falls back to the OCR text.",
     glasses: "strong",
@@ -672,7 +683,9 @@ const MODES = [
     name: "Person aware",
     does: "Notice when a person enters view. Presence and count only. No face identification and no stored images of people.",
     trigger: "Mode on; low-rate sampling",
-    speech: "“person aware on/off”; passive gate: none",
+    speechShort: ["person aware on/off", "watch for people", "stop person aware", "passive gate: none"],
+    speechFull: ["person aware on/off", "stop person aware", "watch for people", "tell me if someone's there", "people alert on/off", "stop watching for people"],
+    speechNote: "passive gate: none",
     capture: "Stream at 2 fps, or a still every 2–3 s",
     output: "Ducks media audio and adds an optional haptic.",
     glasses: "ok",
@@ -686,7 +699,8 @@ const MODES = [
     name: "Describe scene",
     does: "Spoken scene description, near to far.",
     trigger: "Glasses button, Watch tap, or voice",
-    speech: "“describe the scene” / “more detail”",
+    speechShort: ["what can I see", "what's around me", "describe the scene", "more detail"],
+    speechFull: ["what can I see", "what's around me", "what's going on", "what's in front of me", "where am I", "describe the scene", "describe this", "tell me what you see", "look around", "more detail"],
     capture: "1 still, medium",
     output: "Speech, near to far. Built with a mock model.",
     glasses: "strong",
@@ -700,7 +714,8 @@ const MODES = [
     name: "Food log",
     does: "Log a meal from one still: dish, portion, rough macros.",
     trigger: "Glasses button or Watch tap",
-    speech: "“log my food”",
+    speechShort: ["log my food", "I'm eating this", "log this meal", "save this meal"],
+    speechFull: ["log my food", "I'm eating this", "log this meal", "track this", "log this", "I'm eating", "track this meal", "save this meal"],
     capture: "1 still, medium",
     output: "Haptic, confirmation speech, local log entry. HealthKit write is stubbed.",
     glasses: "strong",
@@ -714,7 +729,8 @@ const MODES = [
     name: "Debug",
     does: "Show the returned frame on screen for PoC and bench use.",
     trigger: "App UI or bench harness",
-    speech: "none",
+    speechShort: ["none"],
+    speechFull: [],
     capture: "1 still at the requested resolution",
     output: "Display the frame",
     glasses: "ok",
@@ -728,12 +744,13 @@ const MODES = [
     name: "Aura listen",
     does: "Open a listen session on the Aura. Discrete intents run once. Open-ended intents keep the mic on.",
     trigger: "Wake word on the Aura, or Siri start/stop",
-    speech: "“Hey Persona” on the Aura; “start/stop Aura listening” via Siri",
+    speechShort: ["Hey Persona", "start Aura listening", "stop Aura listening", "listen on the glasses"],
+    speechFull: ["Hey Persona", "start Aura listening", "stop Aura listening", "start listening on Aura", "listen on the glasses", "Aura listen", "stop listening on Aura"],
     capture: "Listen session. Frames still follow the intent’s own capture spec.",
     output: "Spoken notice and earcon for open-ended intents. Cancel by done / cancel / stop, Watch tap, in-app button, 20 s silence, backgrounding, or disconnect.",
     glasses: "strong",
     earbuds: "ok",
-    check: "In PR #2, code complete. Wake word is a stub. Awaiting device verification. Always-transcribe off by default.",
+    check: "In PR #2, code complete. Wake word is a stub. Awaiting device verification. Always-transcribe off by default. 89 tests passing.",
     status: "inpr"
   }
 ];
@@ -782,6 +799,24 @@ function statusHtml(value) {
   return '<span class="st ' + value + '">' + STATUS_LABEL[value] + "</span>";
 }
 
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function speechHtml(row) {
+  const short = row.speechShort.map(escapeHtml).join(" / ");
+  if (!row.speechFull || !row.speechFull.length) return short;
+  const items = row.speechFull.map(function (phrase) {
+    return "<li>" + escapeHtml(phrase) + "</li>";
+  }).join("");
+  const note = row.speechNote ? "<p>" + escapeHtml(row.speechNote) + "</p>" : "";
+  return short + '<details class="phrases"><summary>Full list</summary>' + note + "<ul>" + items + "</ul></details>";
+}
+
 function render() {
   const rows = sortedRows();
   countEl.textContent = rows.length + " of " + MODES.length + " modes";
@@ -792,7 +827,7 @@ function render() {
       '<td class="mode">' + row.name + '<span class="id">' + row.id + "</span></td>" +
       "<td>" + row.does + "</td>" +
       "<td>" + row.trigger + "</td>" +
-      "<td>" + row.speech + "</td>" +
+      "<td>" + speechHtml(row) + "</td>" +
       "<td>" + row.capture + "</td>" +
       "<td>" + row.output + "</td>" +
       "<td>" + fitHtml(row.glasses) + "</td>" +
@@ -807,7 +842,7 @@ function render() {
       "<dl>" +
       "<dt>Does</dt><dd>" + row.does + "</dd>" +
       "<dt>Trigger</dt><dd>" + row.trigger + "</dd>" +
-      "<dt>Speech</dt><dd>" + row.speech + "</dd>" +
+      "<dt>Speech</dt><dd>" + speechHtml(row) + "</dd>" +
       "<dt>Capture</dt><dd>" + row.capture + "</dd>" +
       "<dt>Output</dt><dd>" + row.output + "</dd>" +
       "<dt>Glasses</dt><dd>" + fitHtml(row.glasses) + "</dd>" +
