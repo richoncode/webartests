@@ -158,7 +158,7 @@
   .sources a { display: inline-block; padding: 6px 0; min-height: 32px; }
   footer.page-foot { margin-top: 48px; padding-top: 18px; border-top: 1px solid #1a1a1a; color: #888; font-size: 13px; }
 
-  @media (max-width: 980px) {
+  @media (max-width: 1100px) {
     body { padding: 40px 16px 60px; }
     h1 { font-size: 28px; }
     .rules, .locs, .services { grid-template-columns: 1fr; }
@@ -320,6 +320,12 @@
 
   <h2 id="tracker">Use-case tracker</h2>
   <p>One row per scenario mode. Filter by status or by glasses / earbuds fit. Sort by status or mode. On a phone, each mode is a card so the columns stay readable.</p>
+  <div class="callout">
+    <strong>Standing note.</strong> Every use case declares its speech activation, or explicitly says none.
+  </div>
+  <div class="callout">
+    <strong>Aura listen, design C.</strong> A wake word on the Aura opens a session. Discrete intents are one-shot. Open-ended intents keep the mic on, with a spoken notice and earcon. Cancel by done / cancel / stop, Watch tap, in-app button, 20 s silence, backgrounding, or disconnect. Always-transcribe is off by default.
+  </div>
 
   <ul class="legend" aria-label="Status legend">
     <li><span class="st planned">planned</span> not started</li>
@@ -372,6 +378,7 @@
           <th><button type="button" class="sort" data-sort="mode">Mode</button></th>
           <th>What it does</th>
           <th>Trigger</th>
+          <th>Speech activation</th>
           <th>Capture spec</th>
           <th>Output</th>
           <th><button type="button" class="sort" data-sort="glasses">Glasses</button></th>
@@ -386,7 +393,7 @@
   <div class="cards" id="tracker-cards"></div>
 
   <div class="callout orange">
-    <strong>Current truth, Dec 31, 2026, 10:30 PM PT.</strong> All nine modes are in the stacked PR. They are built and pass unit tests with a mock model. None is hardware-verified. Debug still displays the frame. A real person-detection model, a live Translation session, and the HealthKit write are still open.
+    <strong>Current truth, Dec 31, 2026, 10:30 PM PT.</strong> The nine scenario modes are in the stacked PR. They are built and pass unit tests with a mock model. None is hardware-verified. Debug still displays the frame. Aura listen is in PR #2: code complete, wake word is a stub, awaiting device verification. A real person-detection model, a live Translation session, and the HealthKit write are still open.
   </div>
 
   <h2 id="services">Shared services</h2>
@@ -595,6 +602,7 @@ const MODES = [
     name: "Look and ask",
     does: "Answer a spoken or tapped “what is this” from one still.",
     trigger: "Glasses button, Watch tap, or voice",
+    speech: "“what am I looking at” / “what is this” / “look and ask”",
     capture: "1 still, medium",
     output: "Speech to the active audio output. Built with a mock model.",
     glasses: "strong",
@@ -608,6 +616,7 @@ const MODES = [
     name: "Remember",
     does: "Save a titled memory of what the camera sees, and recall it from the local log.",
     trigger: "Glasses button or Watch long-press",
+    speech: "“remember this” / “recall” / “what did I save”",
     capture: "1 still, large",
     output: "Haptic, short speech, searchable memory log. Built with a mock model.",
     glasses: "strong",
@@ -621,6 +630,7 @@ const MODES = [
     name: "Find item",
     does: "Watch for a named item and cue when it is in view.",
     trigger: "Watch or voice sets the target, then starts the mode",
+    speech: "“find the &lt;item&gt;”; stop / cancel",
     capture: "Stream at 2 fps, or a still every N seconds",
     output: "Haptic and optional speech. Built with a mock model.",
     glasses: "ok",
@@ -634,6 +644,7 @@ const MODES = [
     name: "Directions",
     does: "MapKit walking route with landmark phrasing for the next step.",
     trigger: "Start route on Watch or iPhone",
+    speech: "“navigate to &lt;place&gt;” / “directions to &lt;place&gt;”; stop / cancel",
     capture: "Still every few steps or on Watch tap; stream at 2 fps if supported",
     output: "Speech and Watch turn haptics. Built with a mock model.",
     glasses: "ok",
@@ -647,6 +658,7 @@ const MODES = [
     name: "Read / translate",
     does: "Read text in view and optionally translate it.",
     trigger: "Glasses button or Watch tap",
+    speech: "“read this” / “translate this”",
     capture: "1 still, large or full",
     output: "Speech of the source text. Live translation is stubbed, so speech falls back to the OCR text.",
     glasses: "strong",
@@ -660,6 +672,7 @@ const MODES = [
     name: "Person aware",
     does: "Notice when a person enters view. Presence and count only. No face identification and no stored images of people.",
     trigger: "Mode on; low-rate sampling",
+    speech: "“person aware on/off”; passive gate: none",
     capture: "Stream at 2 fps, or a still every 2–3 s",
     output: "Ducks media audio and adds an optional haptic.",
     glasses: "ok",
@@ -673,6 +686,7 @@ const MODES = [
     name: "Describe scene",
     does: "Spoken scene description, near to far.",
     trigger: "Glasses button, Watch tap, or voice",
+    speech: "“describe the scene” / “more detail”",
     capture: "1 still, medium",
     output: "Speech, near to far. Built with a mock model.",
     glasses: "strong",
@@ -686,6 +700,7 @@ const MODES = [
     name: "Food log",
     does: "Log a meal from one still: dish, portion, rough macros.",
     trigger: "Glasses button or Watch tap",
+    speech: "“log my food”",
     capture: "1 still, medium",
     output: "Haptic, confirmation speech, local log entry. HealthKit write is stubbed.",
     glasses: "strong",
@@ -699,11 +714,26 @@ const MODES = [
     name: "Debug",
     does: "Show the returned frame on screen for PoC and bench use.",
     trigger: "App UI or bench harness",
+    speech: "none",
     capture: "1 still at the requested resolution",
     output: "Display the frame",
     glasses: "ok",
     earbuds: "ok",
     check: "None. Display only.",
+    status: "inpr"
+  },
+  {
+    id: "aura_listen",
+    order: 10,
+    name: "Aura listen",
+    does: "Open a listen session on the Aura. Discrete intents run once. Open-ended intents keep the mic on.",
+    trigger: "Wake word on the Aura, or Siri start/stop",
+    speech: "“Hey Persona” on the Aura; “start/stop Aura listening” via Siri",
+    capture: "Listen session. Frames still follow the intent’s own capture spec.",
+    output: "Spoken notice and earcon for open-ended intents. Cancel by done / cancel / stop, Watch tap, in-app button, 20 s silence, backgrounding, or disconnect.",
+    glasses: "strong",
+    earbuds: "ok",
+    check: "In PR #2, code complete. Wake word is a stub. Awaiting device verification. Always-transcribe off by default.",
     status: "inpr"
   }
 ];
@@ -762,6 +792,7 @@ function render() {
       '<td class="mode">' + row.name + '<span class="id">' + row.id + "</span></td>" +
       "<td>" + row.does + "</td>" +
       "<td>" + row.trigger + "</td>" +
+      "<td>" + row.speech + "</td>" +
       "<td>" + row.capture + "</td>" +
       "<td>" + row.output + "</td>" +
       "<td>" + fitHtml(row.glasses) + "</td>" +
@@ -776,6 +807,7 @@ function render() {
       "<dl>" +
       "<dt>Does</dt><dd>" + row.does + "</dd>" +
       "<dt>Trigger</dt><dd>" + row.trigger + "</dd>" +
+      "<dt>Speech</dt><dd>" + row.speech + "</dd>" +
       "<dt>Capture</dt><dd>" + row.capture + "</dd>" +
       "<dt>Output</dt><dd>" + row.output + "</dd>" +
       "<dt>Glasses</dt><dd>" + fitHtml(row.glasses) + "</dd>" +
