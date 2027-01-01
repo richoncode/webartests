@@ -121,6 +121,44 @@
   .sp.low { color: #5b9bd5; }
   .sp.none { color: #888; }
   .sp-note { display: block; font-weight: 500; color: #888; font-size: 12px; margin-top: 2px; }
+
+  .caps { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+  .cap {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 11px; font-weight: 700; letter-spacing: 0.3px;
+    padding: 3px 8px; border-radius: 20px; line-height: 1.4; white-space: nowrap;
+    border: 1px solid #333; background: #161616; color: #ccc;
+  }
+  .cap.vision { color: #5b9bd5; background: #1e2d40; border-color: #5b9bd544; }
+  .cap.speech { color: #4caf50; background: #1a2a1a; border-color: #4caf5044; }
+  .cap.spatial { color: #f0a040; background: #2a2000; border-color: #f0a04044; }
+  .cap.passive { color: #c9b6ff; background: #221a33; border-color: #c9b6ff44; }
+  .cap.memory { color: #8ec8e8; background: #12202a; border-color: #8ec8e844; }
+  .cap.haptics { color: #e0c36a; background: #2a2410; border-color: #e0c36a44; }
+  .cap.translate { color: #7ec8c8; background: #102424; border-color: #7ec8c844; }
+  .cap.health { color: #e88a8a; background: #2a1414; border-color: #e88a8a44; }
+  .cap.watch { color: #bbb; background: #1a1a1a; border-color: #444; }
+  .cap.aura { color: #9ec4ea; background: #152433; border-color: #9ec4ea44; }
+  .cap.privacy { color: #e74c3c; background: #2a1010; border-color: #e74c3c44; }
+  .cap .dots { letter-spacing: 1px; font-size: 10px; }
+
+  .tagbar {
+    display: none; flex-wrap: wrap; gap: 8px; align-items: center;
+    margin: 0 0 14px; padding: 14px; background: #141414; border: 1px solid #2a2a2a; border-radius: 12px;
+  }
+  html.tabs-ready .tagbar { display: flex; }
+  .tagbar .cap {
+    cursor: pointer; min-height: 44px; padding: 8px 12px; font: inherit; font-size: 12px;
+  }
+  .tagbar .cap:disabled { opacity: 0.35; cursor: default; }
+  .tagbar .cap[aria-pressed="true"] { outline: 2px solid #5b9bd5; outline-offset: 1px; }
+  .tagbar .cap .n { font-weight: 650; color: inherit; opacity: 0.8; }
+  .tagbar .clear-tags {
+    min-height: 44px; padding: 8px 14px; border-radius: 8px;
+    background: #1a1a1a; border: 1px solid #333; color: #ccc; cursor: pointer; font: inherit; font-size: 13px;
+  }
+  .tagbar .clear-tags:hover { background: #222; border-color: #555; color: #fff; }
+  .tagbar .clear-tags:disabled { opacity: 0.3; cursor: default; }
   .planned-wrap { overflow-x: auto; margin: 8px 0 18px; border: 1px solid #2a2a2a; border-radius: 12px; }
   table.planned { width: 100%; border-collapse: collapse; }
   table.planned th, table.planned td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #222; vertical-align: top; font-size: 13px; color: #bbb; line-height: 1.5; }
@@ -129,7 +167,12 @@
   .planned-cards { display: none; flex-direction: column; gap: 10px; margin: 8px 0 18px; }
 
   .cards { display: none; flex-direction: column; gap: 10px; margin: 8px 0 18px; }
+  #tracker-cards { display: grid; grid-template-columns: 1fr; gap: 10px; margin: 8px 0 18px; scroll-margin-top: 72px; }
+  #panel-usecases .table-wrap.desktop-only { display: none; }
+  html.tabs-ready #panel-usecases .planned-wrap { display: none; }
+  html.tabs-ready #planned-usecase-cards { display: grid; grid-template-columns: 1fr; gap: 10px; margin: 8px 0 18px; }
   .ucard { background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 16px; padding: 16px 18px; }
+  .ucard[hidden], .planned-wrap tr[hidden], .planned-cards .ucard[hidden] { display: none; }
   .ucard-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
   .ucard h3 { margin: 0; font-size: 16px; }
   .ucard .id { display: block; font-size: 11px; color: #888; font-family: 'SF Mono', 'Fira Code', ui-monospace, monospace; margin-top: 2px; }
@@ -193,6 +236,9 @@
   .jump { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 0 0 16px; }
   .jump a { font-size: 13px; min-height: 44px; display: inline-flex; align-items: center; }
 
+  @media (min-width: 801px) {
+    #tracker-cards, html.tabs-ready #planned-usecase-cards { grid-template-columns: 1fr 1fr; }
+  }
   @media (max-width: 1100px) {
     body { padding: 40px 16px 60px; }
     h1 { font-size: 28px; }
@@ -208,6 +254,7 @@
     .diagram { display: none; }
     .flow { display: flex; }
     .ms-top { flex-wrap: nowrap; align-items: flex-start; }
+    .tagbar .clear-tags { width: 100%; }
   }
 </style>
 </head>
@@ -363,15 +410,20 @@
 
   <section class="tabpanel" role="tabpanel" id="panel-usecases" aria-labelledby="tab-usecases">
   <h2 id="usecases">Use-case tracker</h2>
-  <p>One row per scenario mode. Filter by status or by glasses / earbuds fit. Sort by status or mode. On a phone, each mode is a card so the columns stay readable.</p>
-  <div class="callout">
-    <strong>Standing note.</strong> Every use case declares its speech activation, or explicitly says none.
-  </div>
-  <div class="callout">
-    <strong>Aura listen, design C.</strong> A wake word on the Aura opens a session. Discrete intents are one-shot. Open-ended intents keep the mic on, with a spoken notice and earcon. Cancel by done / cancel / stop, Watch tap, in-app button, 20 s silence, backgrounding, or disconnect. Always-transcribe is off by default.
-  </div>
-  <div class="callout">
-    <strong>Matching and collisions.</strong> Fillers such as um, hey, ok, so, can you, and please are stripped. Matching is fuzzy or prefix-based, with <code>&lt;item&gt;</code> and <code>&lt;place&gt;</code> slots. “what’s this” defaults to look_and_ask; read_translate wins if the utterance asks what something says or asks to read or translate. “where am I” means describe_scene; “where are my &lt;item&gt;” means find_item. A mode-specific stop beats a generic stop. Shared stop phrases: done / stop / cancel / never mind / that’s it / ok thanks / that’s all / I’m done / stop listening. Siri uses a curated 2–3 phrases per mode, including the app name. Speech matching is in PR #2, with 89 tests passing.
+  <p>One card per scenario mode. Capability tags sit at the top of each card. Filter by tag, status, or glasses / earbuds fit. Sort by status or mode. Tag filters use AND, and the selection stays in the URL, for example <code>#usecases?tags=spatial</code>.</p>
+  <div class="tagbar" id="tag-filter" role="group" aria-label="Filter use cases by capability">
+    <button type="button" class="cap vision" data-tag="vision" aria-pressed="false">Vision <span class="n">0</span></button>
+    <button type="button" class="cap speech" data-tag="speech" aria-pressed="false">Speech <span class="n">0</span></button>
+    <button type="button" class="cap spatial" data-tag="spatial" aria-pressed="false">Spatial <span class="n">0</span></button>
+    <button type="button" class="cap passive" data-tag="passive" aria-pressed="false">Passive <span class="n">0</span></button>
+    <button type="button" class="cap memory" data-tag="memory" aria-pressed="false">Memory <span class="n">0</span></button>
+    <button type="button" class="cap haptics" data-tag="haptics" aria-pressed="false">Haptics <span class="n">0</span></button>
+    <button type="button" class="cap translate" data-tag="translate" aria-pressed="false">Translate <span class="n">0</span></button>
+    <button type="button" class="cap health" data-tag="health" aria-pressed="false">Health <span class="n">0</span></button>
+    <button type="button" class="cap watch" data-tag="watch" aria-pressed="false">Watch compute <span class="n">0</span></button>
+    <button type="button" class="cap aura" data-tag="aura" aria-pressed="false">Aura listen <span class="n">0</span></button>
+    <button type="button" class="cap privacy" data-tag="privacy" aria-pressed="false">Privacy-sensitive <span class="n">0</span></button>
+    <button type="button" class="clear-tags" id="clear-tags" disabled>Clear</button>
   </div>
 
   <ul class="legend" aria-label="Status legend">
@@ -416,42 +468,22 @@
     <button type="button" id="reset-filters">Reset</button>
   </div>
   <p class="count" id="row-count" aria-live="polite"></p>
-  <p class="empty" id="empty-state">No modes match these filters.</p>
+  <p class="empty" id="empty-state">No use cases match these filters.</p>
 
-  <div class="table-wrap desktop-only">
-    <table class="tracker">
-      <thead>
-        <tr>
-          <th><button type="button" class="sort" data-sort="mode">Mode</button></th>
-          <th>What it does</th>
-          <th>Trigger</th>
-          <th>Speech activation</th>
-          <th>Capture spec</th>
-          <th>Output</th>
-          <th><button type="button" class="sort" data-sort="glasses">Glasses</button></th>
-          <th><button type="button" class="sort" data-sort="earbuds">Earbuds</button></th>
-          <th>On-device check</th>
-          <th>Spatial positioning</th>
-          <th><button type="button" class="sort" data-sort="status">Status</button></th>
-        </tr>
-      </thead>
-      <tbody id="tracker-body"></tbody>
-    </table>
-  </div>
   <div class="cards" id="tracker-cards"></div>
   <noscript>
-    <p>JavaScript is off, so the interactive table is unavailable. The mode list below keeps the same status, speech, and spatial notes.</p>
+    <p>JavaScript is off, so the interactive cards and tag filter are unavailable. The mode list below keeps the same status, speech, spatial notes, and capability tags.</p>
     <ul class="clean">
-      <li><strong>Look and ask</strong> · in PR · speech: what am I looking at / what is this / what's this / look and ask · spatial: None</li>
-      <li><strong>Remember</strong> · in PR · speech: remember this / save this / what did I save / recall · spatial: High, memories tagged with pose/place</li>
-      <li><strong>Find item</strong> · in PR · speech: find the &lt;item&gt; / where's my &lt;item&gt; / where are my &lt;item&gt; / look for &lt;item&gt; · spatial: High, last-seen position + spatial audio guidance</li>
-      <li><strong>Directions</strong> · in PR · speech: navigate to &lt;place&gt; / directions to &lt;place&gt; / take me to &lt;place&gt; / walk me to &lt;place&gt; · spatial: High, geo route + SLAM for the last 50 ft</li>
-      <li><strong>Read / translate</strong> · in PR · speech: read this / translate this / what's that say / what does this say · spatial: None</li>
-      <li><strong>Person aware</strong> · in PR · speech: person aware on/off / watch for people / stop person aware · passive gate: none · spatial: Medium, direction of approach</li>
-      <li><strong>Describe scene</strong> · in PR · speech: what can I see / what's around me / describe the scene / more detail · spatial: Low, what changed since last time</li>
-      <li><strong>Food log</strong> · in PR · speech: log my food / I'm eating this / log this meal / save this meal · spatial: None</li>
-      <li><strong>Debug</strong> · in PR · speech: none · spatial: None</li>
-      <li><strong>Aura listen</strong> · in PR · speech: Hey Persona / start Aura listening / stop Aura listening / listen on the glasses · spatial: None</li>
+      <li><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span></span><strong>Look and ask</strong> · in PR · speech: what am I looking at / what is this / what's this / look and ask · spatial: None</li>
+      <li><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●●</span></span><span class="cap memory">Memory</span><span class="cap haptics">Haptics</span></span><strong>Remember</strong> · in PR · speech: remember this / save this / what did I save / recall · spatial: High, memories tagged with pose/place</li>
+      <li><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●●</span></span><span class="cap memory">Memory</span><span class="cap haptics">Haptics</span></span><strong>Find item</strong> · in PR · speech: find the &lt;item&gt; / where's my &lt;item&gt; / where are my &lt;item&gt; / look for &lt;item&gt; · spatial: High, last-seen position + spatial audio guidance</li>
+      <li><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●●</span></span><span class="cap haptics">Haptics</span></span><strong>Directions</strong> · in PR · speech: navigate to &lt;place&gt; / directions to &lt;place&gt; / take me to &lt;place&gt; / walk me to &lt;place&gt; · spatial: High, geo route + SLAM for the last 50 ft</li>
+      <li><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap translate">Translate</span></span><strong>Read / translate</strong> · in PR · speech: read this / translate this / what's that say / what does this say · spatial: None</li>
+      <li><span class="caps"><span class="cap vision">Vision</span><span class="cap passive">Passive</span><span class="cap spatial">Spatial <span class="dots">●●</span></span><span class="cap haptics">Haptics</span><span class="cap privacy">Privacy-sensitive</span></span><strong>Person aware</strong> · in PR · speech: person aware on/off / watch for people / stop person aware · passive gate: none · spatial: Medium, direction of approach</li>
+      <li><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●</span></span></span><strong>Describe scene</strong> · in PR · speech: what can I see / what's around me / describe the scene / more detail · spatial: Low, what changed since last time</li>
+      <li><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap health">Health</span><span class="cap memory">Memory</span><span class="cap haptics">Haptics</span></span><strong>Food log</strong> · in PR · speech: log my food / I'm eating this / log this meal / save this meal · spatial: None</li>
+      <li><span class="caps"><span class="cap vision">Vision</span></span><strong>Debug</strong> · in PR · speech: none · spatial: None</li>
+      <li><span class="caps"><span class="cap speech">Speech</span><span class="cap aura">Aura listen</span><span class="cap privacy">Privacy-sensitive</span></span><strong>Aura listen</strong> · in PR · speech: Hey Persona / start Aura listening / stop Aura listening / listen on the glasses · spatial: None</li>
     </ul>
   </noscript>
 
@@ -468,32 +500,41 @@
         </tr>
       </thead>
       <tbody>
-        <tr><td>Place notes</td><td><span class="sp high">High</span></td><td>“leave a note here”</td><td><span class="st planned">planned</span></td></tr>
-        <tr><td>Where I parked / take me back</td><td><span class="sp high">High</span></td><td>“remember where I parked” / “take me back”</td><td><span class="st planned">planned</span></td></tr>
-        <tr><td>Room inventory</td><td><span class="sp high">High</span></td><td>“what's in this room”</td><td><span class="st planned">planned</span></td></tr>
-        <tr><td>Place-triggered reminders</td><td><span class="sp high">High</span></td><td>“when I get to &lt;place&gt;, remind me…”</td><td><span class="st planned">planned</span></td></tr>
-        <tr><td>Measure</td><td><span class="sp high">High</span></td><td>“how far is that” / “how big is this”</td><td><span class="st planned">planned</span></td></tr>
-        <tr><td>Watch my step</td><td><span class="sp high">High</span></td><td>“watch my step”</td><td><span class="st planned">planned</span></td></tr>
-        <tr><td>Bench/workshop guide</td><td><span class="sp medium">Medium</span></td><td>“next step”</td><td><span class="st planned">planned</span></td></tr>
-        <tr><td>Walk log</td><td><span class="sp medium">Medium</span></td><td>“track my walk”</td><td><span class="st planned">planned</span></td></tr>
-        <tr><td>Who was here</td><td><span class="sp medium">Medium</span></td><td>“who did I talk to here”</td><td><span class="st planned">planned</span></td></tr>
-        <tr><td>Store aisle finder</td><td><span class="sp low">Low</span><span class="sp-note">needs store maps</span></td><td>“where's the milk”</td><td><span class="st planned">planned</span></td></tr>
+        <tr data-tags="vision speech spatial memory"><td><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●●</span></span><span class="cap memory">Memory</span></span>Place notes</td><td><span class="sp high">High</span></td><td>“leave a note here”</td><td><span class="st planned">planned</span></td></tr>
+        <tr data-tags="speech spatial memory"><td><span class="caps"><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●●</span></span><span class="cap memory">Memory</span></span>Where I parked / take me back</td><td><span class="sp high">High</span></td><td>“remember where I parked” / “take me back”</td><td><span class="st planned">planned</span></td></tr>
+        <tr data-tags="vision speech spatial memory"><td><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●●</span></span><span class="cap memory">Memory</span></span>Room inventory</td><td><span class="sp high">High</span></td><td>“what's in this room”</td><td><span class="st planned">planned</span></td></tr>
+        <tr data-tags="speech spatial memory passive"><td><span class="caps"><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●●</span></span><span class="cap memory">Memory</span><span class="cap passive">Passive</span></span>Place-triggered reminders</td><td><span class="sp high">High</span></td><td>“when I get to &lt;place&gt;, remind me…”</td><td><span class="st planned">planned</span></td></tr>
+        <tr data-tags="vision speech spatial"><td><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●●</span></span></span>Measure</td><td><span class="sp high">High</span></td><td>“how far is that” / “how big is this”</td><td><span class="st planned">planned</span></td></tr>
+        <tr data-tags="vision speech spatial passive haptics"><td><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●●</span></span><span class="cap passive">Passive</span><span class="cap haptics">Haptics</span></span>Watch my step</td><td><span class="sp high">High</span></td><td>“watch my step”</td><td><span class="st planned">planned</span></td></tr>
+        <tr data-tags="vision speech spatial"><td><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●</span></span></span>Bench/workshop guide</td><td><span class="sp medium">Medium</span></td><td>“next step”</td><td><span class="st planned">planned</span></td></tr>
+        <tr data-tags="speech spatial health memory"><td><span class="caps"><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●</span></span><span class="cap health">Health</span><span class="cap memory">Memory</span></span>Walk log</td><td><span class="sp medium">Medium</span></td><td>“track my walk”</td><td><span class="st planned">planned</span></td></tr>
+        <tr data-tags="vision speech spatial memory privacy"><td><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●</span></span><span class="cap memory">Memory</span><span class="cap privacy">Privacy-sensitive</span></span>Who was here</td><td><span class="sp medium">Medium</span></td><td>“who did I talk to here”</td><td><span class="st planned">planned</span></td></tr>
+        <tr data-tags="vision speech spatial"><td><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●</span></span></span>Store aisle finder</td><td><span class="sp low">Low</span><span class="sp-note">needs store maps</span></td><td>“where's the milk”</td><td><span class="st planned">planned</span></td></tr>
       </tbody>
     </table>
   </div>
-  <div class="planned-cards">
-    <article class="ucard"><div class="ucard-top"><h3>Place notes</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp high">High</span></dd><dt>Speech</dt><dd>“leave a note here”</dd></dl></article>
-    <article class="ucard"><div class="ucard-top"><h3>Where I parked / take me back</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp high">High</span></dd><dt>Speech</dt><dd>“remember where I parked” / “take me back”</dd></dl></article>
-    <article class="ucard"><div class="ucard-top"><h3>Room inventory</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp high">High</span></dd><dt>Speech</dt><dd>“what's in this room”</dd></dl></article>
-    <article class="ucard"><div class="ucard-top"><h3>Place-triggered reminders</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp high">High</span></dd><dt>Speech</dt><dd>“when I get to &lt;place&gt;, remind me…”</dd></dl></article>
-    <article class="ucard"><div class="ucard-top"><h3>Measure</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp high">High</span></dd><dt>Speech</dt><dd>“how far is that” / “how big is this”</dd></dl></article>
-    <article class="ucard"><div class="ucard-top"><h3>Watch my step</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp high">High</span></dd><dt>Speech</dt><dd>“watch my step”</dd></dl></article>
-    <article class="ucard"><div class="ucard-top"><h3>Bench/workshop guide</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp medium">Medium</span></dd><dt>Speech</dt><dd>“next step”</dd></dl></article>
-    <article class="ucard"><div class="ucard-top"><h3>Walk log</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp medium">Medium</span></dd><dt>Speech</dt><dd>“track my walk”</dd></dl></article>
-    <article class="ucard"><div class="ucard-top"><h3>Who was here</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp medium">Medium</span></dd><dt>Speech</dt><dd>“who did I talk to here”</dd></dl></article>
-    <article class="ucard"><div class="ucard-top"><h3>Store aisle finder</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp low">Low</span><span class="sp-note">needs store maps</span></dd><dt>Speech</dt><dd>“where's the milk”</dd></dl></article>
+  <div class="planned-cards" id="planned-usecase-cards">
+    <article class="ucard" data-tags="vision speech spatial memory"><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●●</span></span><span class="cap memory">Memory</span></span><div class="ucard-top"><h3>Place notes</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp high">High</span></dd><dt>Speech</dt><dd>“leave a note here”</dd></dl></article>
+    <article class="ucard" data-tags="speech spatial memory"><span class="caps"><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●●</span></span><span class="cap memory">Memory</span></span><div class="ucard-top"><h3>Where I parked / take me back</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp high">High</span></dd><dt>Speech</dt><dd>“remember where I parked” / “take me back”</dd></dl></article>
+    <article class="ucard" data-tags="vision speech spatial memory"><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●●</span></span><span class="cap memory">Memory</span></span><div class="ucard-top"><h3>Room inventory</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp high">High</span></dd><dt>Speech</dt><dd>“what's in this room”</dd></dl></article>
+    <article class="ucard" data-tags="speech spatial memory passive"><span class="caps"><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●●</span></span><span class="cap memory">Memory</span><span class="cap passive">Passive</span></span><div class="ucard-top"><h3>Place-triggered reminders</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp high">High</span></dd><dt>Speech</dt><dd>“when I get to &lt;place&gt;, remind me…”</dd></dl></article>
+    <article class="ucard" data-tags="vision speech spatial"><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●●</span></span></span><div class="ucard-top"><h3>Measure</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp high">High</span></dd><dt>Speech</dt><dd>“how far is that” / “how big is this”</dd></dl></article>
+    <article class="ucard" data-tags="vision speech spatial passive haptics"><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●●</span></span><span class="cap passive">Passive</span><span class="cap haptics">Haptics</span></span><div class="ucard-top"><h3>Watch my step</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp high">High</span></dd><dt>Speech</dt><dd>“watch my step”</dd></dl></article>
+    <article class="ucard" data-tags="vision speech spatial"><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●</span></span></span><div class="ucard-top"><h3>Bench/workshop guide</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp medium">Medium</span></dd><dt>Speech</dt><dd>“next step”</dd></dl></article>
+    <article class="ucard" data-tags="speech spatial health memory"><span class="caps"><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●</span></span><span class="cap health">Health</span><span class="cap memory">Memory</span></span><div class="ucard-top"><h3>Walk log</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp medium">Medium</span></dd><dt>Speech</dt><dd>“track my walk”</dd></dl></article>
+    <article class="ucard" data-tags="vision speech spatial memory privacy"><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●</span></span><span class="cap memory">Memory</span><span class="cap privacy">Privacy-sensitive</span></span><div class="ucard-top"><h3>Who was here</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp medium">Medium</span></dd><dt>Speech</dt><dd>“who did I talk to here”</dd></dl></article>
+    <article class="ucard" data-tags="vision speech spatial"><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●</span></span></span><div class="ucard-top"><h3>Store aisle finder</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp low">Low</span><span class="sp-note">needs store maps</span></dd><dt>Speech</dt><dd>“where's the milk”</dd></dl></article>
   </div>
 
+  <div class="callout">
+    <strong>Standing note.</strong> Every use case declares its speech activation, or explicitly says none.
+  </div>
+  <div class="callout">
+    <strong>Aura listen, design C.</strong> A wake word on the Aura opens a session. Discrete intents are one-shot. Open-ended intents keep the mic on, with a spoken notice and earcon. Cancel by done / cancel / stop, Watch tap, in-app button, 20 s silence, backgrounding, or disconnect. Always-transcribe is off by default.
+  </div>
+  <div class="callout">
+    <strong>Matching and collisions.</strong> Fillers such as um, hey, ok, so, can you, and please are stripped. Matching is fuzzy or prefix-based, with <code>&lt;item&gt;</code> and <code>&lt;place&gt;</code> slots. “what’s this” defaults to look_and_ask; read_translate wins if the utterance asks what something says or asks to read or translate. “where am I” means describe_scene; “where are my &lt;item&gt;” means find_item. A mode-specific stop beats a generic stop. Shared stop phrases: done / stop / cancel / never mind / that’s it / ok thanks / that’s all / I’m done / stop listening. Siri uses a curated 2–3 phrases per mode, including the app name. Speech matching is in PR #2, with 89 tests passing.
+  </div>
   <div class="callout orange">
     <strong>Current truth, Dec 31, 2026, 10:30 PM PT.</strong> The nine scenario modes are in the stacked PR. They are built and pass unit tests with a mock model. None is hardware-verified. Debug still displays the frame. Aura listen and the expanded speech phrases are in PR #2: code complete, wake word is a stub, awaiting device verification, 89 tests passing. A real person-detection model, a live Translation session, and the HealthKit write are still open.
   </div>
@@ -582,30 +623,30 @@
         </tr>
       </thead>
       <tbody>
-        <tr><td>Place notes</td><td><span class="sp high">High</span></td><td>“leave a note here”</td><td><span class="st planned">planned</span></td></tr>
-        <tr><td>Where I parked / take me back</td><td><span class="sp high">High</span></td><td>“remember where I parked” / “take me back”</td><td><span class="st planned">planned</span></td></tr>
-        <tr><td>Room inventory</td><td><span class="sp high">High</span></td><td>“what's in this room”</td><td><span class="st planned">planned</span></td></tr>
-        <tr><td>Place-triggered reminders</td><td><span class="sp high">High</span></td><td>“when I get to &lt;place&gt;, remind me…”</td><td><span class="st planned">planned</span></td></tr>
-        <tr><td>Measure</td><td><span class="sp high">High</span></td><td>“how far is that” / “how big is this”</td><td><span class="st planned">planned</span></td></tr>
-        <tr><td>Watch my step</td><td><span class="sp high">High</span></td><td>“watch my step”</td><td><span class="st planned">planned</span></td></tr>
-        <tr><td>Bench/workshop guide</td><td><span class="sp medium">Medium</span></td><td>“next step”</td><td><span class="st planned">planned</span></td></tr>
-        <tr><td>Walk log</td><td><span class="sp medium">Medium</span></td><td>“track my walk”</td><td><span class="st planned">planned</span></td></tr>
-        <tr><td>Who was here</td><td><span class="sp medium">Medium</span></td><td>“who did I talk to here”</td><td><span class="st planned">planned</span></td></tr>
-        <tr><td>Store aisle finder</td><td><span class="sp low">Low</span><span class="sp-note">needs store maps</span></td><td>“where's the milk”</td><td><span class="st planned">planned</span></td></tr>
+        <tr><td><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●●</span></span><span class="cap memory">Memory</span></span>Place notes</td><td><span class="sp high">High</span></td><td>“leave a note here”</td><td><span class="st planned">planned</span></td></tr>
+        <tr><td><span class="caps"><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●●</span></span><span class="cap memory">Memory</span></span>Where I parked / take me back</td><td><span class="sp high">High</span></td><td>“remember where I parked” / “take me back”</td><td><span class="st planned">planned</span></td></tr>
+        <tr><td><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●●</span></span><span class="cap memory">Memory</span></span>Room inventory</td><td><span class="sp high">High</span></td><td>“what's in this room”</td><td><span class="st planned">planned</span></td></tr>
+        <tr><td><span class="caps"><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●●</span></span><span class="cap memory">Memory</span><span class="cap passive">Passive</span></span>Place-triggered reminders</td><td><span class="sp high">High</span></td><td>“when I get to &lt;place&gt;, remind me…”</td><td><span class="st planned">planned</span></td></tr>
+        <tr><td><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●●</span></span></span>Measure</td><td><span class="sp high">High</span></td><td>“how far is that” / “how big is this”</td><td><span class="st planned">planned</span></td></tr>
+        <tr><td><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●●</span></span><span class="cap passive">Passive</span><span class="cap haptics">Haptics</span></span>Watch my step</td><td><span class="sp high">High</span></td><td>“watch my step”</td><td><span class="st planned">planned</span></td></tr>
+        <tr><td><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●</span></span></span>Bench/workshop guide</td><td><span class="sp medium">Medium</span></td><td>“next step”</td><td><span class="st planned">planned</span></td></tr>
+        <tr><td><span class="caps"><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●</span></span><span class="cap health">Health</span><span class="cap memory">Memory</span></span>Walk log</td><td><span class="sp medium">Medium</span></td><td>“track my walk”</td><td><span class="st planned">planned</span></td></tr>
+        <tr><td><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●</span></span><span class="cap memory">Memory</span><span class="cap privacy">Privacy-sensitive</span></span>Who was here</td><td><span class="sp medium">Medium</span></td><td>“who did I talk to here”</td><td><span class="st planned">planned</span></td></tr>
+        <tr><td><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●</span></span></span>Store aisle finder</td><td><span class="sp low">Low</span><span class="sp-note">needs store maps</span></td><td>“where's the milk”</td><td><span class="st planned">planned</span></td></tr>
       </tbody>
     </table>
   </div>
   <div class="planned-cards">
-    <article class="ucard"><div class="ucard-top"><h3>Place notes</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp high">High</span></dd><dt>Speech</dt><dd>“leave a note here”</dd></dl></article>
-    <article class="ucard"><div class="ucard-top"><h3>Where I parked / take me back</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp high">High</span></dd><dt>Speech</dt><dd>“remember where I parked” / “take me back”</dd></dl></article>
-    <article class="ucard"><div class="ucard-top"><h3>Room inventory</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp high">High</span></dd><dt>Speech</dt><dd>“what's in this room”</dd></dl></article>
-    <article class="ucard"><div class="ucard-top"><h3>Place-triggered reminders</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp high">High</span></dd><dt>Speech</dt><dd>“when I get to &lt;place&gt;, remind me…”</dd></dl></article>
-    <article class="ucard"><div class="ucard-top"><h3>Measure</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp high">High</span></dd><dt>Speech</dt><dd>“how far is that” / “how big is this”</dd></dl></article>
-    <article class="ucard"><div class="ucard-top"><h3>Watch my step</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp high">High</span></dd><dt>Speech</dt><dd>“watch my step”</dd></dl></article>
-    <article class="ucard"><div class="ucard-top"><h3>Bench/workshop guide</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp medium">Medium</span></dd><dt>Speech</dt><dd>“next step”</dd></dl></article>
-    <article class="ucard"><div class="ucard-top"><h3>Walk log</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp medium">Medium</span></dd><dt>Speech</dt><dd>“track my walk”</dd></dl></article>
-    <article class="ucard"><div class="ucard-top"><h3>Who was here</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp medium">Medium</span></dd><dt>Speech</dt><dd>“who did I talk to here”</dd></dl></article>
-    <article class="ucard"><div class="ucard-top"><h3>Store aisle finder</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp low">Low</span><span class="sp-note">needs store maps</span></dd><dt>Speech</dt><dd>“where's the milk”</dd></dl></article>
+    <article class="ucard"><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●●</span></span><span class="cap memory">Memory</span></span><div class="ucard-top"><h3>Place notes</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp high">High</span></dd><dt>Speech</dt><dd>“leave a note here”</dd></dl></article>
+    <article class="ucard"><span class="caps"><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●●</span></span><span class="cap memory">Memory</span></span><div class="ucard-top"><h3>Where I parked / take me back</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp high">High</span></dd><dt>Speech</dt><dd>“remember where I parked” / “take me back”</dd></dl></article>
+    <article class="ucard"><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●●</span></span><span class="cap memory">Memory</span></span><div class="ucard-top"><h3>Room inventory</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp high">High</span></dd><dt>Speech</dt><dd>“what's in this room”</dd></dl></article>
+    <article class="ucard"><span class="caps"><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●●</span></span><span class="cap memory">Memory</span><span class="cap passive">Passive</span></span><div class="ucard-top"><h3>Place-triggered reminders</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp high">High</span></dd><dt>Speech</dt><dd>“when I get to &lt;place&gt;, remind me…”</dd></dl></article>
+    <article class="ucard"><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●●</span></span></span><div class="ucard-top"><h3>Measure</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp high">High</span></dd><dt>Speech</dt><dd>“how far is that” / “how big is this”</dd></dl></article>
+    <article class="ucard"><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●●</span></span><span class="cap passive">Passive</span><span class="cap haptics">Haptics</span></span><div class="ucard-top"><h3>Watch my step</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp high">High</span></dd><dt>Speech</dt><dd>“watch my step”</dd></dl></article>
+    <article class="ucard"><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●</span></span></span><div class="ucard-top"><h3>Bench/workshop guide</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp medium">Medium</span></dd><dt>Speech</dt><dd>“next step”</dd></dl></article>
+    <article class="ucard"><span class="caps"><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●</span></span><span class="cap health">Health</span><span class="cap memory">Memory</span></span><div class="ucard-top"><h3>Walk log</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp medium">Medium</span></dd><dt>Speech</dt><dd>“track my walk”</dd></dl></article>
+    <article class="ucard"><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●●</span></span><span class="cap memory">Memory</span><span class="cap privacy">Privacy-sensitive</span></span><div class="ucard-top"><h3>Who was here</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp medium">Medium</span></dd><dt>Speech</dt><dd>“who did I talk to here”</dd></dl></article>
+    <article class="ucard"><span class="caps"><span class="cap vision">Vision</span><span class="cap speech">Speech</span><span class="cap spatial">Spatial <span class="dots">●</span></span></span><div class="ucard-top"><h3>Store aisle finder</h3><span class="st planned">planned</span></div><dl><dt>Spatial</dt><dd><span class="sp low">Low</span><span class="sp-note">needs store maps</span></dd><dt>Speech</dt><dd>“where's the milk”</dd></dl></article>
   </div>
   </section>
 
@@ -829,6 +870,7 @@
 
   <h2 id="changes">Change notes</h2>
   <ul class="clean">
+    <li><strong>Jan 1, 2027.</strong> Use cases now show capability tags, a tag filter on the Use cases tab, and cards at desktop width so Status stays visible.</li>
     <li><strong>Dec 31, 2026, 10:30 PM PT.</strong> Stacked modes PR builds all scenario modes end to end on the iPhone with a mock model. Modes and shared services are marked in PR. M2 is code complete, awaiting device verification. 29 Swift core tests, including 12 mode-handler tests.</li>
     <li><strong>Dec 31, 2026.</strong> First public tracker: architecture, stubbed modes, debug frame display in the PoC PR, and M1–M3 plan.</li>
   </ul>
@@ -863,6 +905,7 @@ const MODES = [
     glasses: "strong",
     earbuds: "ok",
     spatial: "none",
+    tags: ["vision", "speech"],
     check: "Mock vision model in the stacked PR. Real Gemini/OpenAI key runs still open.",
     status: "inpr"
   },
@@ -880,6 +923,7 @@ const MODES = [
     earbuds: "ok",
     spatial: "high",
     spatialNote: "memories tagged with pose/place",
+    tags: ["vision", "speech", "spatial", "memory", "haptics"],
     check: "Mock vision model in the stacked PR. Real Gemini/OpenAI key runs still open.",
     status: "inpr"
   },
@@ -897,6 +941,7 @@ const MODES = [
     earbuds: "strong",
     spatial: "high",
     spatialNote: "last-seen position + spatial audio guidance",
+    tags: ["vision", "speech", "spatial", "memory", "haptics"],
     check: "Find-item path built with a mock model. Real on-device model still open.",
     status: "inpr"
   },
@@ -914,6 +959,7 @@ const MODES = [
     earbuds: "strong",
     spatial: "high",
     spatialNote: "geo route + SLAM for the last 50 ft",
+    tags: ["vision", "speech", "spatial", "haptics"],
     check: "Mock vision model in the stacked PR. Series 10 haptic check still open.",
     status: "inpr"
   },
@@ -930,6 +976,7 @@ const MODES = [
     glasses: "strong",
     earbuds: "weak",
     spatial: "none",
+    tags: ["vision", "speech", "translate"],
     check: "OCR runs on-device. Live Translation framework session is stubbed.",
     status: "inpr"
   },
@@ -948,6 +995,7 @@ const MODES = [
     earbuds: "strong",
     spatial: "medium",
     spatialNote: "direction of approach",
+    tags: ["vision", "passive", "spatial", "haptics", "privacy"],
     check: "Built with a mock model. Real person-detection model still open.",
     status: "inpr"
   },
@@ -965,6 +1013,7 @@ const MODES = [
     earbuds: "ok",
     spatial: "low",
     spatialNote: "what changed since last time",
+    tags: ["vision", "speech", "spatial"],
     check: "Mock vision model in the stacked PR. Real Gemini/OpenAI key runs still open.",
     status: "inpr"
   },
@@ -981,6 +1030,7 @@ const MODES = [
     glasses: "strong",
     earbuds: "ok",
     spatial: "none",
+    tags: ["vision", "speech", "health", "memory", "haptics"],
     check: "Mock vision model in the stacked PR. HealthKit write still open.",
     status: "inpr"
   },
@@ -997,6 +1047,7 @@ const MODES = [
     glasses: "ok",
     earbuds: "ok",
     spatial: "none",
+    tags: ["vision"],
     check: "None. Display only.",
     status: "inpr"
   },
@@ -1013,18 +1064,73 @@ const MODES = [
     glasses: "strong",
     earbuds: "ok",
     spatial: "none",
+    tags: ["speech", "aura", "privacy"],
     check: "In PR #2, code complete. Wake word is a stub. Awaiting device verification. Always-transcribe off by default. 89 tests passing.",
     status: "inpr"
   }
 ];
 
+const TAGS = [
+  { id: "vision", label: "Vision" },
+  { id: "speech", label: "Speech" },
+  { id: "spatial", label: "Spatial" },
+  { id: "passive", label: "Passive" },
+  { id: "memory", label: "Memory" },
+  { id: "haptics", label: "Haptics" },
+  { id: "translate", label: "Translate" },
+  { id: "health", label: "Health" },
+  { id: "watch", label: "Watch compute" },
+  { id: "aura", label: "Aura listen" },
+  { id: "privacy", label: "Privacy-sensitive" }
+];
+const TAG_IDS = TAGS.map(function (tag) { return tag.id; });
+
 const statusEl = document.getElementById("filter-status");
 const profileEl = document.getElementById("filter-profile");
 const sortEl = document.getElementById("sort-by");
-const bodyEl = document.getElementById("tracker-body");
 const cardsEl = document.getElementById("tracker-cards");
 const countEl = document.getElementById("row-count");
 const emptyEl = document.getElementById("empty-state");
+const tagButtons = Array.prototype.slice.call(document.querySelectorAll("#tag-filter [data-tag]"));
+const clearTagsBtn = document.getElementById("clear-tags");
+const plannedCards = Array.prototype.slice.call(document.querySelectorAll("#planned-usecase-cards .ucard"));
+const plannedRows = Array.prototype.slice.call(document.querySelectorAll("#panel-usecases .planned-wrap tbody tr"));
+
+window.selectedCapabilityTags = [];
+
+function tagsFromHash() {
+  const raw = (location.hash || "").slice(1);
+  const qIndex = raw.indexOf("?");
+  const query = qIndex >= 0 ? raw.slice(qIndex + 1) : (location.search || "").slice(1);
+  const params = new URLSearchParams(query);
+  const value = params.get("tags") || "";
+  return value.split(",").map(function (item) { return item.trim().toLowerCase(); }).filter(function (item) {
+    return TAG_IDS.indexOf(item) >= 0;
+  });
+}
+
+function usecasesHash() {
+  return window.selectedCapabilityTags.length
+    ? "#usecases?tags=" + window.selectedCapabilityTags.join(",")
+    : "#usecases";
+}
+
+function writeUsecaseHash() {
+  const tab = ((location.hash || "").slice(1).split("?")[0]) || "overview";
+  if (tab !== "usecases" && tab !== "tracker" && tab !== "planned-usecases") return;
+  const next = usecasesHash();
+  if (location.hash !== next) history.replaceState(null, "", next);
+}
+
+function hasAllTags(tags) {
+  return window.selectedCapabilityTags.every(function (tag) {
+    return tags.indexOf(tag) >= 0;
+  });
+}
+
+function plannedTags(el) {
+  return (el.getAttribute("data-tags") || "").split(/\s+/).filter(Boolean);
+}
 
 function profileMatch(row, value) {
   if (value === "all") return true;
@@ -1042,7 +1148,8 @@ function sortedRows() {
   const sort = sortEl.value;
   const rows = MODES.filter(function (row) {
     if (status !== "all" && row.status !== status) return false;
-    return profileMatch(row, profile);
+    if (!profileMatch(row, profile)) return false;
+    return hasAllTags(row.tags || []);
   });
   rows.sort(function (a, b) {
     if (sort === "status") return STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.name.localeCompare(b.name);
@@ -1052,6 +1159,14 @@ function sortedRows() {
     return a.order - b.order;
   });
   return rows;
+}
+
+function plannedVisible() {
+  const status = statusEl.value;
+  const profile = profileEl.value;
+  if (profile !== "all") return false;
+  if (status !== "all" && status !== "planned") return false;
+  return true;
 }
 
 function fitHtml(value) {
@@ -1087,28 +1202,55 @@ function speechHtml(row) {
   return short + '<details class="phrases"><summary>Full list</summary>' + note + "<ul>" + items + "</ul></details>";
 }
 
+function spatialDots(level) {
+  if (level === "high") return "●●●";
+  if (level === "medium") return "●●";
+  if (level === "low") return "●";
+  return "";
+}
+
+function tagsHtml(row) {
+  const tags = row.tags || [];
+  if (!tags.length) return "";
+  return '<span class="caps">' + tags.map(function (tag) {
+    const meta = TAGS.filter(function (item) { return item.id === tag; })[0];
+    const label = meta ? meta.label : tag;
+    const dots = tag === "spatial" ? ' <span class="dots">' + spatialDots(row.spatial) + "</span>" : "";
+    return '<span class="cap ' + tag + '">' + label + dots + "</span>";
+  }).join("") + "</span>";
+}
+
+function updateTagBar() {
+  const plannedTagSets = plannedCards.map(plannedTags);
+  tagButtons.forEach(function (btn) {
+    const tag = btn.getAttribute("data-tag");
+    const count = MODES.filter(function (row) { return (row.tags || []).indexOf(tag) >= 0; }).length
+      + plannedTagSets.filter(function (tags) { return tags.indexOf(tag) >= 0; }).length;
+    const n = btn.querySelector(".n");
+    if (n) n.textContent = String(count);
+    btn.setAttribute("aria-pressed", window.selectedCapabilityTags.indexOf(tag) >= 0 ? "true" : "false");
+    btn.disabled = count === 0;
+  });
+  if (clearTagsBtn) clearTagsBtn.disabled = window.selectedCapabilityTags.length === 0;
+}
+
 function render() {
   const rows = sortedRows();
-  countEl.textContent = rows.length + " of " + MODES.length + " modes";
-  emptyEl.style.display = rows.length ? "none" : "block";
-  document.querySelector("#panel-usecases .table-wrap.desktop-only").style.display = rows.length ? "" : "none";
-  bodyEl.innerHTML = rows.map(function (row) {
-    return "<tr>" +
-      '<td class="mode">' + row.name + '<span class="id">' + row.id + "</span></td>" +
-      "<td>" + row.does + "</td>" +
-      "<td>" + row.trigger + "</td>" +
-      "<td>" + speechHtml(row) + "</td>" +
-      "<td>" + row.capture + "</td>" +
-      "<td>" + row.output + "</td>" +
-      "<td>" + fitHtml(row.glasses) + "</td>" +
-      "<td>" + fitHtml(row.earbuds) + "</td>" +
-      "<td>" + row.check + "</td>" +
-      "<td>" + spatialHtml(row) + "</td>" +
-      "<td>" + statusHtml(row.status) + "</td>" +
-      "</tr>";
-  }).join("");
+  const showPlanned = plannedVisible();
+  let plannedCount = 0;
+  plannedCards.forEach(function (card) {
+    const on = showPlanned && hasAllTags(plannedTags(card));
+    card.hidden = !on;
+    if (on) plannedCount += 1;
+  });
+  plannedRows.forEach(function (row) {
+    row.hidden = !(showPlanned && hasAllTags(plannedTags(row)));
+  });
+  countEl.textContent = rows.length + " of " + MODES.length + " modes · " + plannedCount + " of " + plannedCards.length + " planned";
+  emptyEl.style.display = rows.length || plannedCount ? "none" : "block";
   cardsEl.innerHTML = rows.map(function (row) {
     return '<article class="ucard">' +
+      tagsHtml(row) +
       '<div class="ucard-top"><h3>' + row.name + '<span class="id">' + row.id + "</span></h3>" + statusHtml(row.status) + "</div>" +
       "<dl>" +
       "<dt>Does</dt><dd>" + row.does + "</dd>" +
@@ -1122,10 +1264,13 @@ function render() {
       "<dt>Spatial</dt><dd>" + spatialHtml(row) + "</dd>" +
       "</dl></article>";
   }).join("");
-  document.querySelectorAll("th button.sort").forEach(function (btn) {
-    btn.setAttribute("aria-sort", btn.dataset.sort === sortEl.value ? "ascending" : "none");
-  });
+  updateTagBar();
 }
+
+window.applyTagsFromHash = function () {
+  window.selectedCapabilityTags = tagsFromHash();
+  render();
+};
 
 statusEl.addEventListener("change", render);
 profileEl.addEventListener("change", render);
@@ -1134,14 +1279,30 @@ document.getElementById("reset-filters").addEventListener("click", function () {
   statusEl.value = "all";
   profileEl.value = "all";
   sortEl.value = "scenario";
+  window.selectedCapabilityTags = [];
+  writeUsecaseHash();
   render();
 });
-document.querySelectorAll("th button.sort").forEach(function (btn) {
+tagButtons.forEach(function (btn) {
   btn.addEventListener("click", function () {
-    sortEl.value = btn.dataset.sort;
+    const tag = btn.getAttribute("data-tag");
+    const index = window.selectedCapabilityTags.indexOf(tag);
+    if (index >= 0) window.selectedCapabilityTags.splice(index, 1);
+    else window.selectedCapabilityTags.push(tag);
+    writeUsecaseHash();
     render();
+    cardsEl.scrollIntoView({ block: "start" });
   });
 });
+if (clearTagsBtn) {
+  clearTagsBtn.addEventListener("click", function () {
+    window.selectedCapabilityTags = [];
+    writeUsecaseHash();
+    render();
+    cardsEl.scrollIntoView({ block: "start" });
+  });
+}
+window.selectedCapabilityTags = tagsFromHash();
 render();
 
 (function () {
@@ -1151,18 +1312,18 @@ render();
   const spatialCards = document.getElementById("spatial-cards");
   if (speechBody && speechCards) {
     speechBody.innerHTML = MODES.map(function (row) {
-      return "<tr><td class=\"mode\">" + row.name + "<span class=\"id\">" + row.id + "</span></td><td>" + speechHtml(row) + "</td><td>" + statusHtml(row.status) + "</td></tr>";
+      return "<tr><td class=\"mode\">" + tagsHtml(row) + row.name + "<span class=\"id\">" + row.id + "</span></td><td>" + speechHtml(row) + "</td><td>" + statusHtml(row.status) + "</td></tr>";
     }).join("");
     speechCards.innerHTML = MODES.map(function (row) {
-      return "<article class=\"ucard\"><div class=\"ucard-top\"><h3>" + row.name + "<span class=\"id\">" + row.id + "</span></h3>" + statusHtml(row.status) + "</div><dl><dt>Speech</dt><dd>" + speechHtml(row) + "</dd></dl></article>";
+      return "<article class=\"ucard\">" + tagsHtml(row) + "<div class=\"ucard-top\"><h3>" + row.name + "<span class=\"id\">" + row.id + "</span></h3>" + statusHtml(row.status) + "</div><dl><dt>Speech</dt><dd>" + speechHtml(row) + "</dd></dl></article>";
     }).join("");
   }
   if (spatialBody && spatialCards) {
     spatialBody.innerHTML = MODES.map(function (row) {
-      return "<tr><td class=\"mode\">" + row.name + "<span class=\"id\">" + row.id + "</span></td><td>" + spatialHtml(row) + "</td><td>" + statusHtml(row.status) + "</td></tr>";
+      return "<tr><td class=\"mode\">" + tagsHtml(row) + row.name + "<span class=\"id\">" + row.id + "</span></td><td>" + spatialHtml(row) + "</td><td>" + statusHtml(row.status) + "</td></tr>";
     }).join("");
     spatialCards.innerHTML = MODES.map(function (row) {
-      return "<article class=\"ucard\"><div class=\"ucard-top\"><h3>" + row.name + "<span class=\"id\">" + row.id + "</span></h3>" + statusHtml(row.status) + "</div><dl><dt>Spatial</dt><dd>" + spatialHtml(row) + "</dd></dl></article>";
+      return "<article class=\"ucard\">" + tagsHtml(row) + "<div class=\"ucard-top\"><h3>" + row.name + "<span class=\"id\">" + row.id + "</span></h3>" + statusHtml(row.status) + "</div><dl><dt>Spatial</dt><dd>" + spatialHtml(row) + "</dd></dl></article>";
     }).join("");
   }
 })();
@@ -1181,12 +1342,23 @@ render();
     devices: "devices",
     services: "devices",
     profiles: "devices",
-    findings: "devices"
+    findings: "devices",
+    "planned-usecases": "usecases"
   };
 
+  function hashKey() {
+    return ((location.hash || "#overview").slice(1).split("?")[0]) || "overview";
+  }
+
   function tabIdFromHash() {
-    const raw = (location.hash || "#overview").slice(1);
-    return alias[raw] || "overview";
+    return alias[hashKey()] || "overview";
+  }
+
+  function hashFor(id) {
+    if (id === "usecases" && window.selectedCapabilityTags && window.selectedCapabilityTags.length) {
+      return "#usecases?tags=" + window.selectedCapabilityTags.join(",");
+    }
+    return "#" + id;
   }
 
   function show(id, updateHash) {
@@ -1198,8 +1370,9 @@ render();
     panels.forEach(function (panel) {
       panel.hidden = panel.id !== "panel-" + id;
     });
-    if (updateHash && location.hash !== "#" + id) {
-      history.replaceState(null, "", "#" + id);
+    if (updateHash) {
+      const next = hashFor(id);
+      if (location.hash !== next) history.replaceState(null, "", next);
     }
   }
 
@@ -1239,6 +1412,7 @@ render();
   window.addEventListener("hashchange", function () {
     const id = tabIdFromHash();
     show(id, false);
+    if (window.applyTagsFromHash) window.applyTagsFromHash();
     document.getElementById("panel-" + id).scrollIntoView({ block: "start" });
   });
 
