@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>iPersonOS — use cases, plan, and status</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0d0d0d; color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 15px; line-height: 1.7; min-height: 100vh;
+    padding: 60px 24px 80px;
+  }
+  a.back { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: 28px; color: #555; text-decoration: none; font-size: 14px; }
+  a.back:hover { color: #aaa; }
+  .page { max-width: 960px; margin: 0 auto; }
+  .kicker { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: #5b9bd5; margin-bottom: 8px; }
+  h1 { font-size: 32px; font-weight: 800; letter-spacing: -0.4px; margin-bottom: 8px; }
+  .lede { color: #888; font-size: 15px; line-height: 1.6; max-width: 740px; margin-bottom: 14px; }
+  h2 { font-size: 22px; font-weight: 700; margin: 48px 0 10px; }
+  h3 { font-size: 16px; font-weight: 650; margin: 22px 0 8px; color: #fff; }
+  p { color: #bbb; margin: 0 0 12px; max-width: 760px; }
+  a { color: #5b9bd5; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  a.back { color: #555; }
+  a.back:hover { color: #aaa; text-decoration: none; }
+  code, .mono { font-family: 'SF Mono', 'Fira Code', ui-monospace, monospace; font-size: 12.5px; }
+  code { color: #ddd; background: #111; border: 1px solid #262626; border-radius: 4px; padding: 1px 5px; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
+  .chip {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase;
+    padding: 3px 10px; border-radius: 20px; line-height: 1.4; white-space: nowrap;
+  }
+  .chip.proto { color: #f0a040; background: transparent; border: 1px dashed #f0a040aa; }
+  .chip.neutral { color: #888; background: #1a1a1a; border: 1px solid #2a2a2a; letter-spacing: 0.2px; text-transform: none; font-weight: 600; }
+  .chip.active { color: #5b9bd5; background: #1e2d40; border: 1px solid #5b9bd544; }
+
+  .toc { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 8px 0 28px; }
+  .toc a { font-size: 13px; min-height: 44px; display: inline-flex; align-items: center; }
+
+  .callout {
+    border-left: 3px solid #5b9bd5; border-radius: 0 6px 6px 0;
+    padding: 12px 16px; font-size: 14px; color: #bbb; line-height: 1.7;
+    margin: 0 0 18px; background: #0d1620; max-width: 760px;
+  }
+  .callout.orange { background: #1a1200; border-color: #f0a040; }
+  .callout.green { background: #0a1a0a; border-color: #4caf50; }
+  .callout strong { color: #fff; }
+
+  .diagram { background: #111; border: 1px solid #2a2a2a; border-radius: 12px; padding: 8px; overflow-x: auto; margin: 8px 0 14px; }
+  .diagram svg { display: block; width: 100%; height: auto; }
+  .flow { display: none; flex-direction: column; gap: 8px; margin: 8px 0 14px; }
+  .flow-step { background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 16px; padding: 14px 16px; }
+  .flow-step .k { display: block; font-size: 11px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: #5b9bd5; margin-bottom: 4px; }
+  .flow-step strong { display: block; color: #fff; font-size: 15px; margin-bottom: 4px; }
+  .flow-step p { margin: 0; font-size: 13px; color: #aaa; max-width: none; }
+  .flow-arrow { text-align: center; color: #5b9bd5; font-size: 18px; line-height: 1; }
+
+  .rules { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0 18px; }
+  .rule { background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 16px; padding: 16px 18px; }
+  .rule .k { display: block; font-size: 11px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: #5b9bd5; margin-bottom: 6px; }
+  .rule p { margin: 0; font-size: 13px; color: #aaa; max-width: none; }
+
+  .locs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin: 8px 0 18px; }
+  .loc { background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 16px; padding: 16px 18px; }
+  .loc h3 { margin: 0 0 6px; font-size: 14px; }
+  .loc p { margin: 0; font-size: 13px; color: #aaa; max-width: none; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; list-style: none; }
+  .legend li { display: flex; align-items: center; gap: 8px; color: #888; font-size: 12px; }
+  .st {
+    display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 0.5px;
+    text-transform: uppercase; padding: 3px 8px; border-radius: 20px; line-height: 1.4; white-space: nowrap;
+  }
+  .st.planned { color: #888; background: #161616; border: 1px solid #333; }
+  .st.stubbed { color: #f0a040; background: #2a2000; border: 1px solid #f0a04044; }
+  .st.inpr { color: #5b9bd5; background: #1e2d40; border: 1px solid #5b9bd544; }
+  .st.built { color: #4caf50; background: #1a2a1a; border: 1px solid #4caf5044; }
+  .st.hw { color: #3dd68c; background: #102418; border: 1px solid #3dd68c55; }
+
+  .fit { font-weight: 650; }
+  .fit.strong { color: #4caf50; }
+  .fit.ok { color: #f0a040; }
+  .fit.weak { color: #e74c3c; }
+
+  .filters {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end;
+    margin: 0 0 14px; padding: 14px; background: #141414; border: 1px solid #2a2a2a; border-radius: 12px;
+  }
+  .filters label { display: flex; flex-direction: column; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: #888; }
+  .filters select, .filters button {
+    font: inherit; min-height: 44px; border-radius: 8px; padding: 8px 12px;
+    background: #1a1a1a; border: 1px solid #333; color: #ccc;
+  }
+  .filters select { min-width: 150px; }
+  .filters button { cursor: pointer; }
+  .filters button:hover { background: #222; border-color: #555; color: #fff; }
+  .count { font-size: 13px; color: #888; margin: 0 0 10px; }
+
+  .table-wrap { overflow-x: auto; margin: 8px 0 18px; border: 1px solid #2a2a2a; border-radius: 12px; -webkit-overflow-scrolling: touch; }
+  table.tracker { width: 100%; border-collapse: collapse; }
+  table.tracker th, table.tracker td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #222; vertical-align: top; font-size: 13px; color: #bbb; line-height: 1.5; }
+  table.tracker th { color: #888; font-size: 11px; letter-spacing: 0.4px; text-transform: uppercase; background: #141414; }
+  table.tracker th button.sort {
+    background: none; border: 0; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit;
+    cursor: pointer; padding: 0; min-height: 32px;
+  }
+  table.tracker th button.sort:hover, table.tracker th button.sort[aria-sort="ascending"], table.tracker th button.sort[aria-sort="descending"] { color: #5b9bd5; }
+  table.tracker tr:last-child td { border-bottom: none; }
+  table.tracker td.mode { color: #fff; font-weight: 650; }
+  table.tracker td.mode .id { display: block; font-weight: 500; color: #888; font-family: 'SF Mono', 'Fira Code', ui-monospace, monospace; font-size: 11px; margin-top: 2px; }
+  .empty { display: none; color: #888; font-size: 14px; margin: 0 0 18px; }
+
+  .cards { display: none; flex-direction: column; gap: 10px; margin: 8px 0 18px; }
+  .ucard { background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 16px; padding: 16px 18px; }
+  .ucard-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+  .ucard h3 { margin: 0; font-size: 16px; }
+  .ucard .id { display: block; font-size: 11px; color: #888; font-family: 'SF Mono', 'Fira Code', ui-monospace, monospace; margin-top: 2px; }
+  .ucard dl { display: grid; grid-template-columns: 108px 1fr; gap: 6px 10px; }
+  .ucard dt { font-size: 11px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; color: #888; padding-top: 2px; }
+  .ucard dd { font-size: 13px; color: #bbb; }
+
+  .cmp { width: 100%; border-collapse: collapse; margin: 0; }
+  .cmp th, .cmp td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #222; vertical-align: top; font-size: 13px; color: #bbb; }
+  .cmp th { color: #888; font-size: 11px; letter-spacing: 0.4px; text-transform: uppercase; background: #141414; }
+  .cmp td:first-child { color: #888; width: 140px; font-weight: 600; }
+  .cmp-wrap { overflow-x: auto; margin: 8px 0 18px; border: 1px solid #2a2a2a; border-radius: 12px; }
+  .profile-cards { display: none; flex-direction: column; gap: 10px; margin: 8px 0 18px; }
+  .pcard { background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 16px; padding: 16px 18px; }
+  .pcard h3 { margin: 0 0 10px; }
+  .pcard dl { display: grid; grid-template-columns: 1fr; gap: 2px 0; }
+  .pcard dt { font-size: 11px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; color: #888; margin-top: 8px; }
+  .pcard dd { font-size: 13px; color: #bbb; }
+
+  .ms { background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 16px; padding: 18px 20px; margin: 0 0 12px; }
+  .ms-top { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; margin-bottom: 8px; }
+  .ms h3 { margin: 0; flex: 1; min-width: 0; }
+  .ms .pct { font-size: 13px; color: #888; font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0; }
+  .bar { height: 8px; background: #111; border-radius: 99px; overflow: hidden; margin: 0 0 14px; border: 1px solid #2a2a2a; }
+  .bar > span { display: block; height: 100%; background: #5b9bd5; }
+  .bar.done > span { background: #4caf50; }
+  .checks { list-style: none; }
+  .checks li { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 8px; color: #bbb; font-size: 14px; }
+  .checks input { margin-top: 5px; accent-color: #4caf50; width: 16px; height: 16px; flex-shrink: 0; }
+  .checks .done { color: #888; }
+
+  ul.clean { margin: 0 0 14px 18px; color: #bbb; max-width: 760px; }
+  ul.clean li { margin: 0 0 8px; }
+  .sources li { margin: 0 0 8px; }
+  .sources a { display: inline-block; padding: 6px 0; min-height: 32px; }
+  footer.page-foot { margin-top: 48px; padding-top: 18px; border-top: 1px solid #1a1a1a; color: #888; font-size: 13px; }
+
+  @media (max-width: 980px) {
+    body { padding: 40px 16px 60px; }
+    h1 { font-size: 28px; }
+    .rules, .locs { grid-template-columns: 1fr; }
+    .table-wrap.desktop-only { display: none; }
+    .cards { display: flex; }
+    .filters label { width: 100%; }
+    .filters select, .filters button { width: 100%; }
+    .cmp-wrap { display: none; }
+    .profile-cards { display: flex; }
+    .ucard dl { grid-template-columns: 1fr; gap: 2px 0; }
+    .ucard dt { margin-top: 8px; }
+    .diagram { display: none; }
+    .flow { display: flex; }
+    .ms-top { flex-wrap: nowrap; align-items: flex-start; }
+  }
+</style>
+</head>
+<body>
+<a class="back" href="../index.html">← Embedded</a>
+<div class="page">
+  <p class="kicker">Prototype · personal DIY</p>
+  <h1>iPersonOS</h1>
+  <p class="lede">A personal assistant that mimics Apple’s rumored camera-glasses and camera-AirPods features (“Siri sees what you see”) with gear already on hand. The iPhone app drives the experience. Peripherals can be swapped.</p>
+  <div class="chips">
+    <span class="chip proto">Prototype</span>
+    <span class="chip active">PoC in progress</span>
+    <span class="chip neutral">Updated Dec 31, 2026</span>
+  </div>
+
+  <nav class="toc" aria-label="On this page">
+    <a href="#overview">Overview</a>
+    <a href="#tracker">Use-case tracker</a>
+    <a href="#profiles">Device profiles</a>
+    <a href="#plan">Plan and milestones</a>
+    <a href="#findings">Findings and caveats</a>
+  </nav>
+
+  <h2 id="overview">Overview and architecture</h2>
+  <p>The iPhone is the brain: scenario modes, the reason router, and the vision model. Today the camera peripheral is the XREAL Aura (Android XR) acting as a camera server, with a mock server for development. Apple’s own glasses could replace that later. Spoken answers go to hearing aids streamed from the iPhone. The Apple Watch (Series 10, S10 chip) is a trigger, gives haptics, and is an optional <code>watch_silicon</code> compute location.</p>
+  <div class="callout">
+    <strong>Core rules.</strong> Every frame request carries a reason. The reason decides whether a frame is shown, spoken, logged, or discarded. Mode logic never depends on which peripheral is connected.
+  </div>
+
+  <div class="diagram" role="img" aria-label="Architecture: Aura or mock camera server, iPhone with modes and ReasonRouter, hearing aids and Watch, plus three processing locations">
+    <svg viewBox="0 0 920 420" xmlns="http://www.w3.org/2000/svg">
+      <rect width="920" height="420" fill="#111"/>
+      <text x="24" y="28" fill="#666" font-size="11" font-family="-apple-system, sans-serif" letter-spacing="1">CAPTURE</text>
+      <text x="300" y="28" fill="#666" font-size="11" font-family="-apple-system, sans-serif" letter-spacing="1">IPHONE</text>
+      <text x="700" y="28" fill="#666" font-size="11" font-family="-apple-system, sans-serif" letter-spacing="1">OUTPUT</text>
+
+      <rect x="24" y="44" width="220" height="88" rx="12" fill="#241c12" stroke="#f0a040" stroke-width="1.4"/>
+      <text x="134" y="78" text-anchor="middle" fill="#f0a040" font-size="14" font-weight="700" font-family="-apple-system, sans-serif">Aura camera server</text>
+      <text x="134" y="98" text-anchor="middle" fill="#bbb" font-size="12" font-family="-apple-system, sans-serif">Android XR · WebSocket · mDNS</text>
+      <text x="134" y="116" text-anchor="middle" fill="#888" font-size="11" font-family="-apple-system, sans-serif">or mock camera server</text>
+
+      <rect x="24" y="148" width="220" height="56" rx="12" fill="#1a1a1a" stroke="#333" stroke-width="1.2"/>
+      <text x="134" y="172" text-anchor="middle" fill="#ccc" font-size="13" font-weight="650" font-family="-apple-system, sans-serif">Watch trigger</text>
+      <text x="134" y="190" text-anchor="middle" fill="#888" font-size="11" font-family="-apple-system, sans-serif">tap · Shortcut · Series 10</text>
+
+      <rect x="300" y="44" width="340" height="160" rx="14" fill="#1e2d40" stroke="#5b9bd5" stroke-width="1.6"/>
+      <text x="470" y="72" text-anchor="middle" fill="#5b9bd5" font-size="15" font-weight="700" font-family="-apple-system, sans-serif">iPhone app</text>
+      <rect x="318" y="86" width="96" height="44" rx="8" fill="#0d1620" stroke="#5b9bd544"/>
+      <text x="366" y="113" text-anchor="middle" fill="#9ec9ea" font-size="12" font-family="-apple-system, sans-serif">Modes</text>
+      <rect x="422" y="86" width="96" height="44" rx="8" fill="#0d1620" stroke="#5b9bd544"/>
+      <text x="470" y="113" text-anchor="middle" fill="#9ec9ea" font-size="12" font-family="-apple-system, sans-serif">ReasonRouter</text>
+      <rect x="526" y="86" width="96" height="44" rx="8" fill="#0d1620" stroke="#5b9bd544"/>
+      <text x="574" y="113" text-anchor="middle" fill="#9ec9ea" font-size="12" font-family="-apple-system, sans-serif">Vision model</text>
+      <text x="470" y="156" text-anchor="middle" fill="#bbb" font-size="12" font-family="-apple-system, sans-serif">Every request carries a reason</text>
+      <text x="470" y="176" text-anchor="middle" fill="#888" font-size="11" font-family="-apple-system, sans-serif">show · speak · log · discard</text>
+
+      <rect x="700" y="44" width="196" height="72" rx="12" fill="#172418" stroke="#4caf50" stroke-width="1.4"/>
+      <text x="798" y="74" text-anchor="middle" fill="#4caf50" font-size="14" font-weight="700" font-family="-apple-system, sans-serif">Hearing aids</text>
+      <text x="798" y="94" text-anchor="middle" fill="#bbb" font-size="12" font-family="-apple-system, sans-serif">speech streamed from iPhone</text>
+
+      <rect x="700" y="132" width="196" height="72" rx="12" fill="#1a1a1a" stroke="#5b9bd5" stroke-width="1.4"/>
+      <text x="798" y="162" text-anchor="middle" fill="#5b9bd5" font-size="14" font-weight="700" font-family="-apple-system, sans-serif">Apple Watch</text>
+      <text x="798" y="182" text-anchor="middle" fill="#bbb" font-size="12" font-family="-apple-system, sans-serif">haptics · optional compute</text>
+
+      <path d="M244 88 H292" stroke="#5b9bd5" stroke-width="1.6" fill="none"/>
+      <polygon points="300,88 290,83 290,93" fill="#5b9bd5"/>
+      <path d="M244 176 H292 V140" stroke="#888" stroke-width="1.4" fill="none"/>
+      <path d="M640 80 H692" stroke="#4caf50" stroke-width="1.6" fill="none"/>
+      <polygon points="700,80 690,75 690,85" fill="#4caf50"/>
+      <path d="M640 168 H692" stroke="#5b9bd5" stroke-width="1.6" fill="none"/>
+      <polygon points="700,168 690,163 690,173" fill="#5b9bd5"/>
+
+      <text x="24" y="240" fill="#666" font-size="11" font-family="-apple-system, sans-serif" letter-spacing="1">PROCESSING LOCATIONS</text>
+      <rect x="24" y="256" width="280" height="88" rx="12" fill="#241c12" stroke="#f0a040" stroke-width="1.4"/>
+      <text x="164" y="290" text-anchor="middle" fill="#f0a040" font-size="14" font-weight="700" font-family="ui-monospace, monospace">peripheral</text>
+      <text x="164" y="312" text-anchor="middle" fill="#bbb" font-size="12" font-family="-apple-system, sans-serif">on-puck / glasses stage</text>
+      <text x="164" y="330" text-anchor="middle" fill="#888" font-size="11" font-family="-apple-system, sans-serif">person, text, find-item gates</text>
+
+      <rect x="320" y="256" width="280" height="88" rx="12" fill="#1e2d40" stroke="#5b9bd5" stroke-width="1.4"/>
+      <text x="460" y="290" text-anchor="middle" fill="#5b9bd5" font-size="14" font-weight="700" font-family="ui-monospace, monospace">iphone_efficiency</text>
+      <text x="460" y="312" text-anchor="middle" fill="#bbb" font-size="12" font-family="-apple-system, sans-serif">efficiency-core budget</text>
+      <text x="460" y="330" text-anchor="middle" fill="#888" font-size="11" font-family="-apple-system, sans-serif">low QoS · 1 thread · small models</text>
+
+      <rect x="616" y="256" width="280" height="88" rx="12" fill="#1a1a1a" stroke="#5b9bd5" stroke-width="1.4"/>
+      <text x="756" y="290" text-anchor="middle" fill="#9ec9ea" font-size="14" font-weight="700" font-family="ui-monospace, monospace">watch_silicon</text>
+      <text x="756" y="312" text-anchor="middle" fill="#bbb" font-size="12" font-family="-apple-system, sans-serif">Watch Neural Engine</text>
+      <text x="756" y="330" text-anchor="middle" fill="#888" font-size="11" font-family="-apple-system, sans-serif">watchOS target in the PoC</text>
+
+      <text x="24" y="380" fill="#666" font-size="12" font-family="-apple-system, sans-serif">Reason examples: look_and_ask, remember, find_item, directions, read_translate, person_aware, describe_scene, food_log, debug</text>
+      <text x="24" y="400" fill="#555" font-size="12" font-family="-apple-system, sans-serif">debug is the only reason that shows the frame on screen in the PoC.</text>
+    </svg>
+  </div>
+  <div class="flow" aria-label="Architecture flow for small screens">
+    <div class="flow-step">
+      <span class="k">Capture</span>
+      <strong>Aura or mock camera server</strong>
+      <p>Android XR camera server over WebSocket and mDNS, or the mock server used in development.</p>
+    </div>
+    <div class="flow-arrow" aria-hidden="true">↓</div>
+    <div class="flow-step">
+      <span class="k">iPhone</span>
+      <strong>Modes, ReasonRouter, vision model</strong>
+      <p>Every frame request carries a reason. The reason decides whether the frame is shown, spoken, logged, or discarded.</p>
+    </div>
+    <div class="flow-arrow" aria-hidden="true">↓</div>
+    <div class="flow-step">
+      <span class="k">Output</span>
+      <strong>Hearing aids and Apple Watch</strong>
+      <p>Speech streams from the iPhone to the aids. The Watch is a trigger, gives haptics, and can run <code>watch_silicon</code> checks.</p>
+    </div>
+  </div>
+
+  <div class="rules">
+    <div class="rule">
+      <span class="k">Reason on every request</span>
+      <p>The iPhone always says why it wants a frame. The camera server captures and returns it. The iPhone receives every frame; the reason decides the next step.</p>
+    </div>
+    <div class="rule">
+      <span class="k">Reason decides the outcome</span>
+      <p>Look-and-ask, describe, read, and directions go to the vision model and speech. Remember and food log save a thumbnail. Find and person-aware prefer a gate, then haptic or speech. Debug shows the frame.</p>
+    </div>
+  </div>
+
+  <div class="locs">
+    <div class="loc">
+      <h3><code>peripheral</code></h3>
+      <p>On-device check on the camera peripheral (Aura puck today). Optional person, text, and find-item gates before a frame is forwarded.</p>
+    </div>
+    <div class="loc">
+      <h3><code>iphone_efficiency</code></h3>
+      <p>Same small check run on iPhone efficiency cores to emulate a tight on-peripheral budget: low QoS, one thread, duty-cycled.</p>
+    </div>
+    <div class="loc">
+      <h3><code>watch_silicon</code></h3>
+      <p>Optional check on the Watch Neural Engine. The PoC includes a watchOS target for this location.</p>
+    </div>
+  </div>
+
+  <h2 id="tracker">Use-case tracker</h2>
+  <p>One row per scenario mode. Filter by status or by glasses / earbuds fit. Sort by status or mode. On a phone, each mode is a card so the columns stay readable.</p>
+
+  <ul class="legend" aria-label="Status legend">
+    <li><span class="st planned">planned</span> not started</li>
+    <li><span class="st stubbed">stubbed</span> handler exists, no real mode</li>
+    <li><span class="st inpr">in PR</span> in the open PoC change</li>
+    <li><span class="st built">built</span> runs in software</li>
+    <li><span class="st hw">hardware-verified</span> checked on real devices</li>
+  </ul>
+  <p class="count" style="margin-bottom:14px">Fit: <span class="fit strong">strong</span> · <span class="fit ok">ok</span> · <span class="fit weak">weak</span></p>
+
+  <div class="filters">
+    <label>Status
+      <select id="filter-status" aria-label="Filter by status">
+        <option value="all">All statuses</option>
+        <option value="planned">planned</option>
+        <option value="stubbed">stubbed</option>
+        <option value="inpr">in PR</option>
+        <option value="built">built</option>
+        <option value="hw">hardware-verified</option>
+      </select>
+    </label>
+    <label>Profile
+      <select id="filter-profile" aria-label="Filter by profile fit">
+        <option value="all">All profiles</option>
+        <option value="glasses-strong">Glasses strong</option>
+        <option value="glasses-ok">Glasses ok or strong</option>
+        <option value="earbuds-strong">Earbuds strong</option>
+        <option value="earbuds-ok">Earbuds ok or strong</option>
+        <option value="earbuds-weak">Earbuds weak</option>
+      </select>
+    </label>
+    <label>Sort
+      <select id="sort-by" aria-label="Sort rows">
+        <option value="scenario">Scenario order</option>
+        <option value="mode">Mode name</option>
+        <option value="status">Status</option>
+        <option value="glasses">Glasses fit</option>
+        <option value="earbuds">Earbuds fit</option>
+      </select>
+    </label>
+    <button type="button" id="reset-filters">Reset</button>
+  </div>
+  <p class="count" id="row-count" aria-live="polite"></p>
+  <p class="empty" id="empty-state">No modes match these filters.</p>
+
+  <div class="table-wrap desktop-only">
+    <table class="tracker">
+      <thead>
+        <tr>
+          <th><button type="button" class="sort" data-sort="mode">Mode</button></th>
+          <th>What it does</th>
+          <th>Trigger</th>
+          <th>Capture spec</th>
+          <th>Output</th>
+          <th><button type="button" class="sort" data-sort="glasses">Glasses</button></th>
+          <th><button type="button" class="sort" data-sort="earbuds">Earbuds</button></th>
+          <th>On-device check</th>
+          <th><button type="button" class="sort" data-sort="status">Status</button></th>
+        </tr>
+      </thead>
+      <tbody id="tracker-body"></tbody>
+    </table>
+  </div>
+  <div class="cards" id="tracker-cards"></div>
+
+  <div class="callout orange">
+    <strong>Current truth, Dec 31, 2026.</strong> Every mode except <code>debug</code> is a stub handler in the PoC. Debug displays the frame, and that work is in the PR. The person gate is a contrast stub. Text-present and find-item checks are in the PR for the watch stage; no real model has been added yet.
+  </div>
+
+  <h2 id="profiles">Device profiles</h2>
+  <p>Modes stay the same. Each peripheral profile declares what it can capture and which modes it supports well. The Aura is used to emulate both profiles.</p>
+  <div class="cmp-wrap">
+    <table class="cmp">
+      <thead>
+        <tr>
+          <th></th>
+          <th>Glasses profile</th>
+          <th>Earbuds profile</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Mimics</td>
+          <td>Apple glasses-like: eye level, follows gaze</td>
+          <td>Camera AirPods-like: ear level, wider forward, not gaze-locked</td>
+        </tr>
+        <tr>
+          <td>Capture</td>
+          <td>Full-res stills from a high-res camera; photo and video allowed</td>
+          <td>Stereo L/R stills. Passive 320 output to 320/512. Active 640 output to 1024. No video. Sizes from leaked macOS 26.7 code.</td>
+        </tr>
+        <tr>
+          <td>On-device</td>
+          <td>Vision and depth cues</td>
+          <td>Person-detection gate only</td>
+        </tr>
+        <tr>
+          <td>Strong modes</td>
+          <td><code>look_and_ask</code>, <code>read_translate</code>, <code>remember</code>, <code>food_log</code></td>
+          <td><code>person_aware</code>, <code>find_item</code>, <code>directions</code>, <code>describe_scene</code> (coarse)</td>
+        </tr>
+        <tr>
+          <td>Weak at</td>
+          <td>All-day wear</td>
+          <td>Fine text, exactly-what-you-look-at</td>
+        </tr>
+        <tr>
+          <td>Aura emulation</td>
+          <td>Full-res Aura frames</td>
+          <td>Downscale to the leaked sizes, stills only, two overlapping L/R crops as a fake stereo pair, person-detect gate before forwarding</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="profile-cards">
+    <article class="pcard">
+      <h3>Glasses profile</h3>
+      <dl>
+        <dt>Mimics</dt><dd>Apple glasses-like: eye level, follows gaze</dd>
+        <dt>Capture</dt><dd>Full-res stills from a high-res camera; photo and video allowed</dd>
+        <dt>On-device</dt><dd>Vision and depth cues</dd>
+        <dt>Strong modes</dt><dd><code>look_and_ask</code>, <code>read_translate</code>, <code>remember</code>, <code>food_log</code></dd>
+        <dt>Weak at</dt><dd>All-day wear</dd>
+        <dt>Aura emulation</dt><dd>Full-res Aura frames</dd>
+      </dl>
+    </article>
+    <article class="pcard">
+      <h3>Earbuds profile</h3>
+      <dl>
+        <dt>Mimics</dt><dd>Camera AirPods-like: ear level, wider forward, not gaze-locked</dd>
+        <dt>Capture</dt><dd>Stereo L/R stills. Passive 320 output to 320/512. Active 640 output to 1024. No video. Sizes from leaked macOS 26.7 code.</dd>
+        <dt>On-device</dt><dd>Person-detection gate only</dd>
+        <dt>Strong modes</dt><dd><code>person_aware</code>, <code>find_item</code>, <code>directions</code>, <code>describe_scene</code> (coarse)</dd>
+        <dt>Weak at</dt><dd>Fine text, exactly-what-you-look-at</dd>
+        <dt>Aura emulation</dt><dd>Downscale to the leaked sizes, stills only, two overlapping L/R crops as a fake stereo pair, person-detect gate before forwarding</dd>
+      </dl>
+    </article>
+  </div>
+  <div class="callout">
+    Optional “virtual Apple silicon” budget: run the on-peripheral stage on iPhone efficiency cores (<code>iphone_efficiency</code>) and measure latency and energy. That bench is still open.
+  </div>
+
+  <h2 id="plan">Plan and milestones</h2>
+  <p>Status as of Dec 31, 2026. Checked items are done. Open items sit in M1–M3.</p>
+
+  <div class="ms">
+    <div class="ms-top">
+      <h3>Done as of Dec 31, 2026</h3>
+      <span class="pct">4 / 4</span>
+    </div>
+    <div class="bar done" aria-hidden="true"><span style="width:100%"></span></div>
+    <ul class="checks">
+      <li><input type="checkbox" checked disabled> <span class="done">v1 design doc</span></li>
+      <li><input type="checkbox" checked disabled> <span class="done">Private code repo created</span></li>
+      <li><input type="checkbox" checked disabled> <span class="done">PoC PR open: Aura Android XR camera server (WebSocket, mDNS), iOS SwiftUI app with CameraPeripheral (Aura and mock), ReasonRouter, Python mock Aura server, glasses/earbuds profiles, and the <code>watch_silicon</code> location with a watchOS target</span></li>
+      <li><input type="checkbox" checked disabled> <span class="done">Tests: 24+ Android unit tests, 17 Swift core tests, and mock tests all pass in the cloud</span></li>
+    </ul>
+  </div>
+
+  <div class="ms">
+    <div class="ms-top">
+      <h3>M1 · Frame round trip on real hardware</h3>
+      <span class="pct">0 / 3</span>
+    </div>
+    <div class="bar" aria-hidden="true"><span style="width:0%"></span></div>
+    <ul class="checks">
+      <li><input type="checkbox" disabled> <span>Xcode build and install on iPhone and Watch</span></li>
+      <li><input type="checkbox" disabled> <span>Sideload onto the real Aura and capture from its camera</span></li>
+      <li><input type="checkbox" disabled> <span>Bench round-trip latency per reason, profile, and location</span></li>
+    </ul>
+  </div>
+
+  <div class="ms">
+    <div class="ms-top">
+      <h3>M2 · First real modes end to end</h3>
+      <span class="pct">0 / 4</span>
+    </div>
+    <div class="bar" aria-hidden="true"><span style="width:0%"></span></div>
+    <ul class="checks">
+      <li><input type="checkbox" disabled> <span>Add a real person-detection Core ML model</span></li>
+      <li><input type="checkbox" disabled> <span>Vision-model calls (Gemini / OpenAI) for the real modes</span></li>
+      <li><input type="checkbox" disabled> <span>Speech to hearing aids</span></li>
+      <li><input type="checkbox" disabled> <span>Watch haptics for directions</span></li>
+    </ul>
+  </div>
+
+  <div class="ms">
+    <div class="ms-top">
+      <h3>M3 · Profiles and silicon bench</h3>
+      <span class="pct">0 / 2</span>
+    </div>
+    <div class="bar" aria-hidden="true"><span style="width:0%"></span></div>
+    <ul class="checks">
+      <li><input type="checkbox" disabled> <span>iPhone efficiency-core budget bench</span></li>
+      <li><input type="checkbox" disabled> <span>Meta glasses and future Apple-glasses peripherals</span></li>
+    </ul>
+  </div>
+
+  <h2 id="findings">Key findings and caveats</h2>
+  <ul class="clean sources">
+    <li>Android XR exposes the Aura world camera through Camera2 behind the <code>CAMERA</code> permission. This comes from a third-party write-up and is unverified on this unit. <a href="https://multiset.ai/post/xreal-aura-camera-access-frames-intrinsics">MultiSet Aura camera notes</a> · <a href="https://developer.android.com/develop/xr/jetpack-xr-sdk/request-hardware-permissions">Android XR hardware permissions</a> · <a href="https://tutorials.xreal.com/docs/aura/specifications/">XREAL Aura specs</a></li>
+    <li>Vision is not on watchOS 26.5. Apple lists Vision on watchOS 27+. <a href="https://developer.apple.com/watchos/whats-new/">What’s new in watchOS</a> · <a href="https://developer.apple.com/videos/play/wwdc2026/237/">What’s new in image understanding</a></li>
+    <li>Core ML can target the Watch Neural Engine (watchOS 9+), including <code>cpuAndNeuralEngine</code>. <a href="https://developer.apple.com/documentation/coreml/mlcomputeunits/cpuandneuralengine">MLComputeUnits.cpuAndNeuralEngine</a></li>
+    <li>The Watch must stay in the foreground for benches. Extended runtime sessions that keep an app frontmost still require the app to be active to start, and they end if the user leaves the app. <a href="https://developer.apple.com/documentation/watchkit/using-extended-runtime-sessions">Using extended runtime sessions</a></li>
+    <li>No third-party access to hearing-aid mics. The public hearing-device API reports streaming status; paired-device UUIDs need a manufacturer entitlement. Voice input is the iPhone mic or Watch dictation. Speech can stream to the aids when they are the selected output. <a href="https://developer.apple.com/documentation/accessibility/hearing-device-support">Hearing device support</a> · <a href="https://support.apple.com/guide/iphone/use-hearing-devices-iph470b1833/ios">Use hearing devices with iPhone</a></li>
+    <li>Meta’s Wearables toolkit can’t be published on the App Store yet. Distribution is through Meta release channels to test users. <a href="https://wearables.developer.meta.com/docs/develop/dat/build-integration-ios/">Meta iOS integration</a> · <a href="https://developers.meta.com/wearables/faq/">Meta Wearables FAQ</a></li>
+  </ul>
+
+  <footer class="page-foot">
+    Last updated Dec 31, 2026. Experimental DIY prototype for personal use. The code repo is private and is not linked from this page.
+  </footer>
+</div>
+<script>
+const STATUS_ORDER = { planned: 0, stubbed: 1, inpr: 2, built: 3, hw: 4 };
+const FIT_ORDER = { weak: 0, ok: 1, strong: 2 };
+const STATUS_LABEL = {
+  planned: "planned",
+  stubbed: "stubbed",
+  inpr: "in PR",
+  built: "built",
+  hw: "hardware-verified"
+};
+
+const MODES = [
+  {
+    id: "look_and_ask",
+    order: 1,
+    name: "Look and ask",
+    does: "Answer a spoken or tapped “what is this” from one still.",
+    trigger: "Glasses button, Watch tap, or voice",
+    capture: "1 still, medium",
+    output: "Speech (planned). Stub logs receipt.",
+    glasses: "strong",
+    earbuds: "ok",
+    check: "None yet. iPhone stub handler.",
+    status: "stubbed"
+  },
+  {
+    id: "remember",
+    order: 2,
+    name: "Remember",
+    does: "Save a titled memory of what the camera sees.",
+    trigger: "Glasses button or Watch long-press",
+    capture: "1 still, large",
+    output: "Haptic, short speech, memory log (planned). Stub logs receipt.",
+    glasses: "strong",
+    earbuds: "ok",
+    check: "None yet. iPhone stub handler.",
+    status: "stubbed"
+  },
+  {
+    id: "find_item",
+    order: 3,
+    name: "Find item",
+    does: "Watch for a named item and cue when it is in view.",
+    trigger: "Watch or voice sets the target, then starts the mode",
+    capture: "Stream at 2 fps, or a still every N seconds",
+    output: "Haptic and optional speech (planned). Stub logs receipt.",
+    glasses: "ok",
+    earbuds: "strong",
+    check: "Text-present and find-item checks in the PR for the watch stage. No real model yet.",
+    status: "stubbed"
+  },
+  {
+    id: "directions",
+    order: 4,
+    name: "Directions",
+    does: "Landmark cue for the next step of a route.",
+    trigger: "Start route on Watch or iPhone",
+    capture: "Still every few steps or on Watch tap; stream at 2 fps if supported",
+    output: "Speech and turn haptics (planned). Stub logs receipt.",
+    glasses: "ok",
+    earbuds: "strong",
+    check: "None yet. iPhone stub handler.",
+    status: "stubbed"
+  },
+  {
+    id: "read_translate",
+    order: 5,
+    name: "Read / translate",
+    does: "Read text in view and optionally translate it.",
+    trigger: "Glasses button or Watch tap",
+    capture: "1 still, large or full",
+    output: "Speech of the (translated) text (planned). Stub logs receipt.",
+    glasses: "strong",
+    earbuds: "weak",
+    check: "Text-present check in the PR for the watch stage. No real model yet.",
+    status: "stubbed"
+  },
+  {
+    id: "person_aware",
+    order: 6,
+    name: "Person aware",
+    does: "Notice when a person enters view. Presence and count only.",
+    trigger: "Mode on; low-rate sampling",
+    capture: "Stream at 2 fps, or a still every 2–3 s",
+    output: "Haptic and optional short speech (planned). Stub logs receipt.",
+    glasses: "ok",
+    earbuds: "strong",
+    check: "Person gate is a contrast stub. On-device only when a real model lands.",
+    status: "stubbed"
+  },
+  {
+    id: "describe_scene",
+    order: 7,
+    name: "Describe scene",
+    does: "Spoken scene description, near to far.",
+    trigger: "Glasses button, Watch tap, or voice",
+    capture: "1 still, medium",
+    output: "Speech (planned). Stub logs receipt.",
+    glasses: "strong",
+    earbuds: "ok",
+    check: "None yet. iPhone stub handler.",
+    status: "stubbed"
+  },
+  {
+    id: "food_log",
+    order: 8,
+    name: "Food log",
+    does: "Log a meal from one still: dish, portion, rough macros.",
+    trigger: "Glasses button or Watch tap",
+    capture: "1 still, medium",
+    output: "Haptic, confirmation speech, log entry (planned). Stub logs receipt.",
+    glasses: "strong",
+    earbuds: "ok",
+    check: "None yet. iPhone stub handler.",
+    status: "stubbed"
+  },
+  {
+    id: "debug",
+    order: 9,
+    name: "Debug",
+    does: "Show the returned frame on screen for PoC and bench use.",
+    trigger: "App UI or bench harness",
+    capture: "1 still at the requested resolution",
+    output: "Display the frame",
+    glasses: "ok",
+    earbuds: "ok",
+    check: "None. Display only.",
+    status: "inpr"
+  }
+];
+
+const statusEl = document.getElementById("filter-status");
+const profileEl = document.getElementById("filter-profile");
+const sortEl = document.getElementById("sort-by");
+const bodyEl = document.getElementById("tracker-body");
+const cardsEl = document.getElementById("tracker-cards");
+const countEl = document.getElementById("row-count");
+const emptyEl = document.getElementById("empty-state");
+
+function profileMatch(row, value) {
+  if (value === "all") return true;
+  if (value === "glasses-strong") return row.glasses === "strong";
+  if (value === "glasses-ok") return row.glasses === "strong" || row.glasses === "ok";
+  if (value === "earbuds-strong") return row.earbuds === "strong";
+  if (value === "earbuds-ok") return row.earbuds === "strong" || row.earbuds === "ok";
+  if (value === "earbuds-weak") return row.earbuds === "weak";
+  return true;
+}
+
+function sortedRows() {
+  const status = statusEl.value;
+  const profile = profileEl.value;
+  const sort = sortEl.value;
+  const rows = MODES.filter(function (row) {
+    if (status !== "all" && row.status !== status) return false;
+    return profileMatch(row, profile);
+  });
+  rows.sort(function (a, b) {
+    if (sort === "status") return STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.name.localeCompare(b.name);
+    if (sort === "glasses") return FIT_ORDER[b.glasses] - FIT_ORDER[a.glasses] || a.name.localeCompare(b.name);
+    if (sort === "earbuds") return FIT_ORDER[b.earbuds] - FIT_ORDER[a.earbuds] || a.name.localeCompare(b.name);
+    if (sort === "mode") return a.name.localeCompare(b.name);
+    return a.order - b.order;
+  });
+  return rows;
+}
+
+function fitHtml(value) {
+  return '<span class="fit ' + value + '">' + value + "</span>";
+}
+
+function statusHtml(value) {
+  return '<span class="st ' + value + '">' + STATUS_LABEL[value] + "</span>";
+}
+
+function render() {
+  const rows = sortedRows();
+  countEl.textContent = rows.length + " of " + MODES.length + " modes";
+  emptyEl.style.display = rows.length ? "none" : "block";
+  document.querySelector(".table-wrap.desktop-only").style.display = rows.length ? "" : "none";
+  bodyEl.innerHTML = rows.map(function (row) {
+    return "<tr>" +
+      '<td class="mode">' + row.name + '<span class="id">' + row.id + "</span></td>" +
+      "<td>" + row.does + "</td>" +
+      "<td>" + row.trigger + "</td>" +
+      "<td>" + row.capture + "</td>" +
+      "<td>" + row.output + "</td>" +
+      "<td>" + fitHtml(row.glasses) + "</td>" +
+      "<td>" + fitHtml(row.earbuds) + "</td>" +
+      "<td>" + row.check + "</td>" +
+      "<td>" + statusHtml(row.status) + "</td>" +
+      "</tr>";
+  }).join("");
+  cardsEl.innerHTML = rows.map(function (row) {
+    return '<article class="ucard">' +
+      '<div class="ucard-top"><h3>' + row.name + '<span class="id">' + row.id + "</span></h3>" + statusHtml(row.status) + "</div>" +
+      "<dl>" +
+      "<dt>Does</dt><dd>" + row.does + "</dd>" +
+      "<dt>Trigger</dt><dd>" + row.trigger + "</dd>" +
+      "<dt>Capture</dt><dd>" + row.capture + "</dd>" +
+      "<dt>Output</dt><dd>" + row.output + "</dd>" +
+      "<dt>Glasses</dt><dd>" + fitHtml(row.glasses) + "</dd>" +
+      "<dt>Earbuds</dt><dd>" + fitHtml(row.earbuds) + "</dd>" +
+      "<dt>On-device</dt><dd>" + row.check + "</dd>" +
+      "</dl></article>";
+  }).join("");
+  document.querySelectorAll("th button.sort").forEach(function (btn) {
+    btn.setAttribute("aria-sort", btn.dataset.sort === sortEl.value ? "ascending" : "none");
+  });
+}
+
+statusEl.addEventListener("change", render);
+profileEl.addEventListener("change", render);
+sortEl.addEventListener("change", render);
+document.getElementById("reset-filters").addEventListener("click", function () {
+  statusEl.value = "all";
+  profileEl.value = "all";
+  sortEl.value = "scenario";
+  render();
+});
+document.querySelectorAll("th button.sort").forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    sortEl.value = btn.dataset.sort;
+    render();
+  });
+});
+render();
+</script>
+</body>
+</html>
